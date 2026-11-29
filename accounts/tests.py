@@ -708,7 +708,8 @@ class UserNotificationTests(TestCase):
 
 
 class AdminAuditTrailTests(TestCase):
-    def test_role_assignment_admin_writes_immutable_audit_snapshot(self):
+    def test_role_assignment_admin_rejects_direct_write_outside_approval_flow(self):
+        from django.core.exceptions import PermissionDenied
         from accounts.models import RoleAssignment
         sysadmin = User.objects.create_user(
             username="audit-admin-actor", password="StrongPass!2026",
@@ -716,7 +717,7 @@ class AdminAuditTrailTests(TestCase):
         )
         RoleAssignment.objects.create(
             user=sysadmin, role=RoleAssignment.Role.SYSTEM_ADMIN,
-            reason="مدیر سامانه برای آزمون ثبت ممیزی",
+            reason="مدیر سامانه برای آزمون مسدودسازی مسیر مستقیم",
         )
         company = Company.objects.create(code="AUDIT-REP-COMP", name="شرکت ممیزی")
         representative = User.objects.create_user(
@@ -733,12 +734,10 @@ class AdminAuditTrailTests(TestCase):
             line_code="health",
             reason="انتصاب آزمایشی برای ممیزی",
         )
-        model_admin.save_model(request, assignment, form=None, change=False)
-        event = AuditEvent.objects.get(action="role_assignment_created")
-        self.assertEqual(event.actor_id, sysadmin.pk)
-        self.assertEqual(event.object_id, str(assignment.pk))
-        self.assertEqual(event.after_data["company_id"], company.pk)
-        self.assertEqual(event.after_data["line_code"], "health")
+        with self.assertRaises(PermissionDenied):
+            model_admin.save_model(request, assignment, form=None, change=False)
+        self.assertFalse(RoleAssignment.objects.filter(user=representative).exists())
+        self.assertFalse(AuditEvent.objects.filter(action="role_assignment_created").exists())
 
     def test_system_admin_cannot_bypass_head_approval_through_assignment_admin(self):
         from accounts.models import PositionAssignment, RoleAssignment
