@@ -119,3 +119,21 @@ class FlexibleExcelImportForm(forms.Form):
             for key, field_name in self.mapping_fields.items()
             if self.cleaned_data.get(field_name)
         }
+
+
+
+class FixedInsuredRosterImportForm(forms.Form):
+    """Upload form for the insurer's fixed 52-column insured roster workbook."""
+
+    file = forms.FileField(label="فایل Excel فهرست بیمه‌شدگان")
+    header_row = forms.IntegerField(
+        label="شماره ردیف سرستون‌ها",
+        min_value=1,
+        max_value=200,
+        initial=1,
+        help_text="در فایل نمونه، عنوان ستون‌ها در ردیف اول قرار دارد.",
+    )
+
+    def clean_file(self):
+        upload = self.cleaned_data["file"]
+        return FlexibleExcelImportForm._validate_excel_file(upload)

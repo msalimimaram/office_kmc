@@ -9,7 +9,7 @@ from openpyxl import Workbook
 from assets.models import AssetPolicyPeriod, AssetValuation, InsuredAsset, Vehicle
 from insurance.models import Contract, Insurer, InsuranceLine
 from accounts.models import RoleAssignment, User
-from imports.models import ImportBatch
+from imports.models import ImportBatch, InsuredRosterRecord
 from organizations.models import Company, Person, PersonEmployment
 from workflow.models import WorkflowDefinition
 
@@ -481,3 +481,206 @@ class SpecialistAssetImportTests(TestCase):
         self.assertEqual(batch.valid_rows, 0)
         self.assertEqual(batch.invalid_rows, 1)
         self.assertFalse(InsuredAsset.objects.filter(asset_code="AST-XLS-OUT-001").exists())
+
+
+@override_settings(DEBUG=True, CLAMD_HOST="")
+class InsurerFormatRosterImportTests(TestCase):
+    def setUp(self):
+        self.company = Company.objects.create(
+            code="ROSTER-ORG-01",
+            name="شرکت آزمون فهرست",
+        )
+        self.admin = User.objects.create_user(
+            username="0000000091",
+            password="Already-Changed-Admin-Password-2026!",
+            national_id="0000000091",
+            mobile="09120000091",
+            must_change_password=False,
+        )
+        RoleAssignment.objects.create(
+            user=self.admin,
+            role=RoleAssignment.Role.SYSTEM_ADMIN,
+            reason="مدیر سامانه برای آزمون ورود فهرست بیمه‌گر",
+        )
+        self.client.force_login(self.admin)
+
+    def _headers(self):
+        return [
+            "ردیف", "شماره بیمه نامه", "تاریخ صدور بیمه نامه", "بیمه گذار",
+            "کد بیمه شده", "کد رایانه بیمه شده", "شماره موبایل",
+            "كد بیمه شده اصلی", "كد پرسنلی", "واحد سازمانی", "طرح",
+            "شماره حساب", "نام بیمه شده", "نام خانوادگی بیمه شده", "نام پدر",
+            "نسبت با بیمه شده", "تاریخ تولد", "جنسیت", "ماه تولد", "روز تولد",
+            "شماره شناسنامه", "تعداد اعضای خانواده", "كد ملی بیمه شده",
+            "محل صدور شناسنامه", "تاریخ شروع پوشش", "تاریخ پایان پوشش",
+            "شماره کارت", "شماره شبا", "نام بانک", "ایمیل",
+            "حق بیمه بیمه شده", "نوع بیمه شده", "شماره الحاقیه", "علت پایان پوشش",
+        ]
+
+    def _row(
+        self, *, member_code="10001", primary_code="10001",
+        national_id="0012345678", insured_type="اصلی", relationship="سرپرست",
+        first_name="علی", last_name="نمونه", mobile="09120000001",
+        iban="IR000000000000000000000000", policy="DEMO-POLICY-01",
+    ):
+        return [
+            1, policy, "1405/01/01", "شرکت آزمون فهرست کد 1234567",
+            member_code, "20001", mobile, primary_code, "EMP-01",
+            "واحد نمونه", "طرح درمان نمونه", "123456789",
+            first_name, last_name, "رضا", relationship, 1375, "مرد",
+            2, 15, "1234", 3, national_id, "تهران",
+            "1405/01/01", "1405/12/29", "", iban, "بانک نمونه",
+            "demo@example.invalid", 1000000, insured_type, "1", "",
+        ]
+
+    def _upload(self, rows, name="insurer-roster.xlsx"):
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.title = "Sheet1"
+        sheet.append(self._headers())
+        for row in rows:
+            sheet.append(row)
+        buffer = BytesIO()
+        workbook.save(buffer)
+        workbook.close()
+        return SimpleUploadedFile(
+            name, buffer.getvalue(),
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+
+    def _upload_rows(self, rows):
+        response = self.client.post(
+            reverse("profile_import", args=["insured_roster"]),
+            {"header_row": "1", "file": self._upload(rows)},
+        )
+        self.assertEqual(response.status_code, 200)
+        return ImportBatch.objects.filter(source_type="insured_roster").latest("created_at")
+
+    def _confirm(self, batch, **approved_fields):
+        response = self.client.post(
+            reverse("profile_import_confirm", args=[batch.pk]),
+            approved_fields,
+        )
+        self.assertEqual(response.status_code, 302)
+        batch.refresh_from_db()
+        self.assertEqual(batch.status, ImportBatch.Status.PROCESSED)
+
+    def test_real_insurer_layout_links_dependents_by_primary_member_code_and_keeps_source_versions(self):
+        primary = self._row()
+        dependent = self._row(
+            member_code="10002",
+            primary_code="10001",
+            national_id="0012345679",
+            insured_type="فرعی",
+            relationship="دختر",
+            first_name="سارا",
+            last_name="نمونه",
+            mobile="",
+            iban="",
+        )
+        batch = self._upload_rows([primary, dependent])
+        self.assertEqual(batch.valid_rows, 2)
+        self.assertEqual(batch.invalid_rows, 0)
+        self._confirm(batch)
+
+        main_person = Person.objects.get(national_id="0012345678")
+        dependent_person = Person.objects.get(national_id="0012345679")
+        self.assertEqual(dependent_person.employee_id, main_person.pk)
+        self.assertEqual(main_person.insurance_member_code, "10001")
+        self.assertEqual(dependent_person.insurance_member_code, "10002")
+        self.assertTrue(User.objects.filter(username=main_person.national_id).exists())
+        self.assertFalse(User.objects.filter(username=dependent_person.national_id).exists())
+        primary_user = User.objects.get(username=main_person.national_id)
+        self.assertTrue(primary_user.check_password(main_person.mobile))
+        self.assertTrue(primary_user.must_change_password)
+        self.assertEqual(InsuredRosterRecord.objects.filter(batch=batch).count(), 2)
+        record = InsuredRosterRecord.objects.get(batch=batch, person=main_person)
+        self.assertEqual(record.source_data["cells"]["AH"], "")
+        self.assertEqual(record.source_data["fields"]["policy_number"], "DEMO-POLICY-01")
+        with self.assertRaises(ValidationError):
+            record.delete()
+        with self.assertRaises(ValidationError):
+            InsuredRosterRecord.objects.filter(pk=record.pk).update(policy_number="TAMPERED")
+
+    def test_reimport_requires_field_by_field_approval_and_preserves_unapproved_values(self):
+        first = self._row()
+        batch_one = self._upload_rows([first])
+        self.assertEqual(batch_one.valid_rows, 1)
+        self._confirm(batch_one)
+        person = Person.objects.get(national_id="0012345678")
+        old_iban = person.iban
+        old_user = User.objects.get(username=person.national_id)
+
+        changed = self._row(
+            first_name="نام اصلاح‌شده",
+            iban="IR111111111111111111111111",
+        )
+        batch_two = self._upload_rows([changed])
+        self.assertEqual(batch_two.valid_rows, 1)
+        proposed = batch_two.preview_data[0]["changes"]
+        self.assertEqual(proposed["first_name"]["old"], "علی")
+        self.assertEqual(proposed["first_name"]["new"], "نام اصلاح‌شده")
+        self.assertEqual(proposed["iban"]["old"], old_iban)
+
+        self._confirm(batch_two, approve_2_first_name="1")
+        person.refresh_from_db()
+        old_user.refresh_from_db()
+        self.assertEqual(person.first_name, "نام اصلاح‌شده")
+        self.assertEqual(person.iban, old_iban)
+        self.assertEqual(old_user.first_name, "نام اصلاح‌شده")
+        self.assertTrue(old_user.check_password("09120000001"))
+        version = InsuredRosterRecord.objects.get(batch=batch_two, person=person)
+        self.assertIn("first_name", version.approved_fields)
+        self.assertIn("iban", version.rejected_fields)
+        self.assertEqual(version.person_before["first_name"], "علی")
+        self.assertEqual(version.person_after["first_name"], "نام اصلاح‌شده")
+
+    def test_existing_person_is_never_reactivated_by_a_roster_import(self):
+        person = Person.objects.create(
+            company=self.company,
+            national_id="0012345688",
+            first_name="نام قبلی",
+            last_name="خانوادگی قبلی",
+            birth_date=date(1996, 5, 4),
+            relationship=Person.Relationship.EMPLOYEE,
+            mobile="09120000088",
+            is_insured=False,
+            is_active=True,
+        )
+        PersonEmployment.objects.create(
+            person=person,
+            company=self.company,
+            valid_from=date(2020, 1, 1),
+            valid_until=date(2024, 12, 29),
+            status=PersonEmployment.Status.TERMINATED,
+            source_reference="historical",
+        )
+        batch = self._upload_rows([
+            self._row(national_id=person.national_id, first_name="نام جدید")
+        ])
+        self.assertEqual(batch.valid_rows, 1)
+        self._confirm(batch, approve_2_first_name="1")
+        person.refresh_from_db()
+        self.assertFalse(person.is_insured)
+        self.assertEqual(person.first_name, "نام جدید")
+        self.assertFalse(User.objects.filter(username=person.national_id).exists())
+
+
+
+    def test_any_invalid_row_blocks_the_entire_insured_roster_batch(self):
+        primary = self._row()
+        invalid_dependent = self._row(
+            member_code="10002",
+            primary_code="99999",
+            national_id="0012345679",
+            insured_type="فرعی",
+            relationship="دختر",
+            first_name="سارا",
+            mobile="",
+            iban="",
+        )
+        batch = self._upload_rows([primary, invalid_dependent])
+        self.assertEqual(batch.valid_rows, 1)
+        self.assertEqual(batch.invalid_rows, 1)
+        self.assertEqual(batch.status, ImportBatch.Status.FAILED)
+        self.assertFalse(Person.objects.filter(national_id="0012345678").exists())

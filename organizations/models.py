@@ -66,6 +66,20 @@ class Person(models.Model):
     employee = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="dependents")
     mobile = models.CharField("همراه", max_length=20, blank=True)
     iban = models.CharField("شماره شبا", max_length=34, blank=True)
+    father_name = models.CharField("نام پدر", max_length=100, blank=True)
+    gender = models.CharField(
+        "جنسیت", max_length=10, blank=True,
+        choices=(("male", "مرد"), ("female", "زن"), ("unknown", "نامشخص")),
+    )
+    identity_number = models.CharField("شماره شناسنامه", max_length=30, blank=True)
+    place_of_issue = models.CharField("محل صدور شناسنامه", max_length=100, blank=True)
+    email = models.EmailField("رایانامه", max_length=254, blank=True)
+    bank_name = models.CharField("نام بانک", max_length=100, blank=True)
+    bank_account_number = models.CharField("شماره حساب بانکی", max_length=34, blank=True)
+    bank_card_number = models.CharField("شماره کارت", max_length=32, blank=True)
+    insurance_member_code = models.CharField("کد بیمه‌شده در بیمه‌گر", max_length=50, blank=True, db_index=True)
+    insurance_computer_code = models.CharField("کد رایانه بیمه‌شده", max_length=50, blank=True)
+    family_size = models.PositiveSmallIntegerField("تعداد اعضای خانواده", null=True, blank=True)
     is_insured = models.BooleanField("تحت پوشش", default=True)
     is_active = models.BooleanField("فعال", default=True)
     updated_at = models.DateTimeField("آخرین بروزرسانی", auto_now=True)

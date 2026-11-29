@@ -7,6 +7,7 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
 import secrets
+import re
 
 import jdatetime
 from django.contrib import messages
@@ -35,8 +36,8 @@ from organizations.models import Company, Person, PersonEmployment, normalize_na
 from workflow.models import WorkflowDefinition
 from workflow.services import resolve_initial_assignee, start_workflow
 
-from .forms import FlexibleExcelImportForm
-from .models import ImportBatch
+from .forms import FixedInsuredRosterImportForm, FlexibleExcelImportForm
+from .models import ImportBatch, InsuredRosterRecord
 from .profiles import PROFILES, get_profile
 
 
@@ -95,10 +96,7 @@ def _staff(user):
 
 
 def _profile_allowed(user, code):
-    if code == "people_roster":
-        # The complete insured roster is a central identity source. Only the
-        # System Admin may upload/replace it; a separate authorized reviewer
-        # approves the previewed batch before accounts are provisioned.
+    if code in {"people_roster", "insured_roster"}:
         return has_role(user, RoleAssignment.Role.SYSTEM_ADMIN)
     if code == "claims":
         return (
@@ -116,6 +114,8 @@ def _profile_allowed(user, code):
 def _can_review(user, code):
     if code == "contracts":
         return has_global_access(user)
+    if code == "insured_roster":
+        return has_role(user, RoleAssignment.Role.SYSTEM_ADMIN)
     if code == "people_roster":
         specialist_lines = line_codes_for(user, role=RoleAssignment.Role.INSURANCE_SPECIALIST)
         return has_global_access(user) or ("health" in specialist_lines or "*" in specialist_lines)
@@ -201,6 +201,436 @@ def _mapped_rows(upload, mapping, header_row):
             }
     finally:
         workbook.close()
+
+
+
+INSURED_ROSTER_COLUMNS = {
+    "row_number": 0, "policy_number": 1, "policy_issue_date": 2, "policyholder": 3,
+    "member_code": 4, "computer_code": 5, "mobile": 6, "primary_member_code": 7,
+    "personnel_code": 8, "organizational_unit": 9, "plan": 10, "bank_account_number": 11,
+    "first_name": 12, "last_name": 13, "father_name": 14, "relationship": 15,
+    "birth_year": 16, "gender": 17, "birth_month": 18, "birth_day": 19,
+    "identity_number": 20, "family_size": 21, "national_id": 22, "place_of_issue": 23,
+    "coverage_start": 24, "coverage_end": 25, "card_number": 26, "iban": 27,
+    "bank_name": 28, "email": 29, "premium_amount": 30, "insured_type": 31,
+    "endorsement_number": 32, "termination_reason": 33,
+}
+INSURED_ROSTER_PERSON_FIELDS = (
+    "first_name", "last_name", "birth_date", "personnel_code", "mobile", "iban",
+    "father_name", "gender", "identity_number", "place_of_issue", "email",
+    "bank_name", "bank_account_number", "bank_card_number", "insurance_member_code",
+    "insurance_computer_code", "family_size",
+)
+INSURED_ROSTER_FIELD_LABELS = {
+    "first_name": "نام", "last_name": "نام خانوادگی", "birth_date": "تاریخ تولد",
+    "personnel_code": "کد پرسنلی", "mobile": "شماره همراه", "iban": "شماره شبا",
+    "father_name": "نام پدر", "gender": "جنسیت", "identity_number": "شماره شناسنامه",
+    "place_of_issue": "محل صدور شناسنامه", "email": "ایمیل", "bank_name": "نام بانک",
+    "bank_account_number": "شماره حساب", "bank_card_number": "شماره کارت",
+    "insurance_member_code": "کد بیمه‌شده", "insurance_computer_code": "کد رایانه بیمه‌شده",
+    "family_size": "تعداد اعضای خانواده", "policy_number": "شماره بیمه‌نامه",
+    "policy_issue_date": "تاریخ صدور بیمه‌نامه", "organizational_unit": "واحد سازمانی",
+    "plan": "طرح", "coverage_start": "شروع پوشش", "coverage_end": "پایان پوشش",
+    "premium_amount": "حق بیمه", "endorsement_number": "شماره الحاقیه",
+    "termination_reason": "علت پایان پوشش", "primary_member_code": "کد بیمه‌شده اصلی",
+    "company_name": "نام بیمه‌گذار", "policyholder_code": "کد بیمه‌گذار",
+}
+INSURED_ROSTER_SOURCE_ONLY_FIELDS = (
+    "policy_issue_date", "organizational_unit", "plan", "coverage_start",
+    "coverage_end", "premium_amount", "termination_reason", "primary_member_code",
+    "company_name", "policyholder_code", "policy_number", "endorsement_number",
+)
+
+
+def _roster_text(value):
+    if value is None:
+        return ""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    return str(value).strip().translate(PERSIAN_DIGITS)
+
+
+def _roster_normalized_text(value):
+    value = _roster_text(value).replace("ي", "ی").replace("ك", "ک")
+    value = value.replace("\u200c", "").replace("\u200f", "")
+    return re.sub(r"\s+", "", value)
+
+
+def _roster_cell_json(value):
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+    if isinstance(value, Decimal):
+        return str(value)
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return value
+    return str(value)
+
+
+def _roster_identifier(value, *, national=False):
+    raw = _roster_text(value)
+    if national:
+        raw = normalize_national_id(raw)
+        if raw.isdigit() and len(raw) == 9:
+            raw = raw.zfill(10)
+    return raw
+
+
+def _roster_company_from_cell(value, row_number):
+    raw = _roster_text(value).replace("ي", "ی").replace("ك", "ک")
+    match = re.search(r"کد(?:\s*بیمه.?گذار)?\s*[:：]?\s*([0-9]+)\s*$", raw)
+    if not match:
+        raise ValueError(f"ردیف {row_number}: سلول بیمه‌گذار باید شامل نام شرکت و عبارت «کد» به‌همراه کد بیمه‌گذار باشد.")
+    company_name = raw[:match.start()].strip(" -،؛:")
+    external_code = match.group(1)
+    if not company_name:
+        raise ValueError(f"ردیف {row_number}: نام شرکت از سلول بیمه‌گذار استخراج نشد.")
+    normalized_name = _roster_normalized_text(company_name)
+    matches = [
+        item for item in Company.objects.filter(is_active=True)
+        if _roster_normalized_text(item.name) == normalized_name
+    ]
+    if len(matches) != 1:
+        code_matches = list(Company.objects.filter(code=external_code, is_active=True))
+        if len(matches) > 1 or len(code_matches) != 1:
+            raise ValueError(
+                f"ردیف {row_number}: شرکت با نام «{company_name}» و کد بیمه‌گذار «{external_code}» "
+                "به‌صورت یکتا در فهرست شرکت‌های فعال پیدا نشد."
+            )
+        if _roster_normalized_text(code_matches[0].name) != normalized_name:
+            raise ValueError(f"ردیف {row_number}: نام شرکت و کد شناسایی‌شده به دو شرکت متفاوت اشاره می‌کنند.")
+        company = code_matches[0]
+    else:
+        company = matches[0]
+    return company, company_name, external_code
+
+
+def _roster_birth_date(year, month, day, row_number):
+    try:
+        parts = [int(_roster_text(year)), int(_roster_text(month)), int(_roster_text(day))]
+        if not (1300 <= parts[0] <= 1499 and 1 <= parts[1] <= 12 and 1 <= parts[2] <= 31):
+            raise ValueError
+        return jdatetime.date(*parts).togregorian()
+    except (TypeError, ValueError):
+        raise ValueError(f"ردیف {row_number}: سال، ماه و روز تولد باید یک تاریخ شمسی معتبر تشکیل دهند.")
+
+
+def _roster_relationship(value, insured_type, row_number):
+    kind = _roster_normalized_text(insured_type)
+    if kind in {"اصلی", "اصلیبیمهشده", "سرپرست"}:
+        return Person.Relationship.EMPLOYEE
+    if kind not in {"فرعی", "تبعی", "تحتتکفل", "وابسته"}:
+        raise ValueError(f"ردیف {row_number}: نوع بیمه‌شده باید «اصلی» یا «فرعی» باشد.")
+    relation = _roster_normalized_text(value)
+    mapping = {
+        "همسر": Person.Relationship.SPOUSE, "زوج": Person.Relationship.SPOUSE,
+        "زوجه": Person.Relationship.SPOUSE, "پسر": Person.Relationship.CHILD,
+        "دختر": Person.Relationship.CHILD, "فرزند": Person.Relationship.CHILD,
+        "پدر": Person.Relationship.FATHER, "مادر": Person.Relationship.MOTHER,
+    }
+    if relation in mapping:
+        return mapping[relation]
+    if relation in {"", "فرعی", "سایر", "سایرافراد"}:
+        raise ValueError(f"ردیف {row_number}: نسبت فرد تحت تکفل مشخص یا معتبر نیست.")
+    return Person.Relationship.OTHER
+
+
+def _insured_roster_person_data(source):
+    return {
+        "first_name": source["first_name"], "last_name": source["last_name"],
+        "birth_date": source["birth_date"], "personnel_code": source["personnel_code"],
+        "mobile": source["mobile"], "iban": source["iban"], "father_name": source["father_name"],
+        "gender": source["gender"], "identity_number": source["identity_number"],
+        "place_of_issue": source["place_of_issue"], "email": source["email"],
+        "bank_name": source["bank_name"], "bank_account_number": source["bank_account_number"],
+        "bank_card_number": source["card_number"],
+        "insurance_member_code": source["member_code"],
+        "insurance_computer_code": source["computer_code"], "family_size": source["family_size"],
+    }
+
+
+def _person_roster_snapshot(person):
+    fields = INSURED_ROSTER_PERSON_FIELDS + (
+        "company_id", "relationship", "employee_id", "is_insured", "is_active",
+    )
+    result = {}
+    for field in fields:
+        value = getattr(person, field)
+        result[field] = value.isoformat() if isinstance(value, date) else value
+    return result
+
+
+def _roster_changes(person, source):
+    before = _person_roster_snapshot(person)
+    proposed = _insured_roster_person_data(source)
+    changes = {}
+    for field in INSURED_ROSTER_PERSON_FIELDS:
+        old_value, new_value = before.get(field), proposed.get(field)
+        if old_value != new_value:
+            changes[field] = {"old": old_value, "new": new_value}
+    latest = InsuredRosterRecord.objects.filter(
+        person=person, policy_number=source["policy_number"],
+        endorsement_number=source["endorsement_number"],
+    ).order_by("-version").first()
+    previous_source = latest.source_data.get("fields", {}) if latest else {}
+    for field in INSURED_ROSTER_SOURCE_ONLY_FIELDS:
+        old_value, new_value = previous_source.get(field), source.get(field)
+        if old_value != new_value:
+            changes[field] = {"old": old_value, "new": new_value}
+    return before, changes
+
+
+def _roster_person_company_matches(person, company):
+    history = PersonEmployment.objects.filter(person=person)
+    if history.exists():
+        return history.filter(company=company).exists()
+    return person.company_id == company.pk
+
+
+def _preview_insured_roster(user, upload, header_row):
+    if not has_role(user, RoleAssignment.Role.SYSTEM_ADMIN):
+        raise PermissionDenied("ورود فهرست مرکزی بیمه‌شدگان فقط برای مدیر سامانه مجاز است.")
+    workbook = load_workbook(upload, read_only=True, data_only=True)
+    valid, errors = [], []
+    try:
+        sheet = workbook.active
+        headers = next(sheet.iter_rows(min_row=header_row, max_row=header_row, values_only=True), None)
+        if not headers:
+            raise ValueError("ردیف عنوان ستون‌های فایل خالی است.")
+        required_headers = {
+            3: "بیمهگذار", 4: "کدبیمهشده", 7: "کدبیمهشدهاصلی",
+            12: "نامبیمهشده", 13: "نامخانوادگیبیمهشده", 15: "نسبت",
+            16: "تاریختولد", 18: "ماهتولد", 19: "روزهتولد",
+            22: "کدملیبیمهشده", 24: "تاریخشروعپوشش",
+            25: "تاریخپایانپوشش", 31: "نوعبیمهشده",
+        }
+        for index, expected in required_headers.items():
+            actual = _roster_normalized_text(headers[index] if index < len(headers) else "")
+            if expected not in actual:
+                raise ValueError(f"ستون {get_column_letter(index + 1)} با قالب مورد انتظار فهرست بیمه‌شدگان مطابقت ندارد.")
+
+        parsed, primary_codes, member_to_national, national_to_member = [], {}, {}, {}
+        seen_coverages, today = set(), timezone.localdate()
+        for row_number, row in enumerate(
+            sheet.iter_rows(min_row=header_row + 1, values_only=True), start=header_row + 1
+        ):
+            if not any(value not in (None, "") for value in row):
+                continue
+            if len(parsed) + len(errors) >= 2000:
+                errors.append("حداکثر ۲۰۰۰ ردیف برای هر فایل فهرست بیمه‌شدگان مجاز است؛ ادامه فایل پردازش نشد.")
+                break
+            try:
+                cells = list(row)
+                raw = {key: cells[index] if index < len(cells) else None
+                       for key, index in INSURED_ROSTER_COLUMNS.items()}
+                company, company_name, policyholder_code = _roster_company_from_cell(raw["policyholder"], row_number)
+                member_code = _roster_identifier(raw["member_code"])
+                primary_code = _roster_identifier(raw["primary_member_code"])
+                national_id = _roster_identifier(raw["national_id"], national=True)
+                if not member_code or not primary_code:
+                    raise ValueError(f"ردیف {row_number}: کد بیمه‌شده و کد بیمه‌شده اصلی الزامی است.")
+                if len(national_id) != 10 or not national_id.isdigit():
+                    raise ValueError(f"ردیف {row_number}: کد ملی باید دقیقاً ۱۰ رقم باشد.")
+                first_name, last_name = _roster_text(raw["first_name"]), _roster_text(raw["last_name"])
+                if not first_name or not last_name:
+                    raise ValueError(f"ردیف {row_number}: نام و نام خانوادگی الزامی است.")
+                birth_date = _roster_birth_date(raw["birth_year"], raw["birth_month"], raw["birth_day"], row_number)
+                if birth_date > today:
+                    raise ValueError(f"ردیف {row_number}: تاریخ تولد نمی‌تواند در آینده باشد.")
+                coverage_start = _parse_date(raw["coverage_start"], row_number, "coverage_start")
+                coverage_end = _parse_date(raw["coverage_end"], row_number, "coverage_end")
+                if not coverage_start or not coverage_end or coverage_end < coverage_start:
+                    raise ValueError(f"ردیف {row_number}: بازه شروع و پایان پوشش معتبر نیست.")
+                policy_number = _roster_text(raw["policy_number"])
+                if not policy_number:
+                    raise ValueError(f"ردیف {row_number}: شماره بیمه‌نامه الزامی است.")
+                relationship = _roster_relationship(raw["relationship"], raw["insured_type"], row_number)
+                if relationship == Person.Relationship.EMPLOYEE and primary_code != member_code:
+                    raise ValueError(f"ردیف {row_number}: کد بیمه‌شده اصلی در ردیف اصلی باید با کد خود فرد یکسان باشد.")
+                if relationship != Person.Relationship.EMPLOYEE and primary_code == member_code:
+                    raise ValueError(f"ردیف {row_number}: فرد فرعی نمی‌تواند کد بیمه‌شده اصلی خودش را داشته باشد.")
+                mobile = normalize_mobile(raw["mobile"])
+                has_active_roster = not _roster_text(raw["termination_reason"])
+                if relationship == Person.Relationship.EMPLOYEE and has_active_roster:
+                    if len(mobile) != 11 or not mobile.startswith("09"):
+                        raise ValueError(f"ردیف {row_number}: برای بیمه‌شده اصلی دارای پوشش جاری، شماره همراه معتبر الزامی است.")
+                iban = _roster_text(raw["iban"]).replace(" ", "").upper()
+                if iban and not re.fullmatch(r"IR[0-9]{24}", iban):
+                    raise ValueError(f"ردیف {row_number}: شماره شبا باید با IR و ۲۴ رقم ادامه یابد.")
+                gender_raw = _roster_normalized_text(raw["gender"])
+                gender = "male" if gender_raw in {"مرد", "مذکر"} else "female" if gender_raw in {"زن", "مونث"} else "unknown" if gender_raw else ""
+                try:
+                    family_size = int(_roster_text(raw["family_size"])) if _roster_text(raw["family_size"]) else None
+                except ValueError:
+                    raise ValueError(f"ردیف {row_number}: تعداد اعضای خانواده باید عدد صحیح باشد.")
+                if family_size is not None and not 0 <= family_size <= 100:
+                    raise ValueError(f"ردیف {row_number}: تعداد اعضای خانواده خارج از محدوده معتبر است.")
+                premium = _parse_amount(raw["premium_amount"], row_number, "premium_amount")
+                source_fields = {
+                    "policy_number": policy_number,
+                    "policy_issue_date": _parse_date(raw["policy_issue_date"], row_number, "policy_issue_date").isoformat() if raw["policy_issue_date"] not in (None, "") else None,
+                    "company_name": company_name, "policyholder_code": policyholder_code,
+                    "member_code": member_code, "computer_code": _roster_identifier(raw["computer_code"]),
+                    "mobile": mobile, "primary_member_code": primary_code,
+                    "personnel_code": _roster_text(raw["personnel_code"]),
+                    "organizational_unit": _roster_text(raw["organizational_unit"]),
+                    "plan": _roster_text(raw["plan"]),
+                    "bank_account_number": _roster_identifier(raw["bank_account_number"]),
+                    "first_name": first_name, "last_name": last_name,
+                    "father_name": _roster_text(raw["father_name"]), "relationship": relationship,
+                    "birth_date": birth_date.isoformat(), "gender": gender,
+                    "identity_number": _roster_identifier(raw["identity_number"]),
+                    "family_size": family_size, "national_id": national_id,
+                    "place_of_issue": _roster_text(raw["place_of_issue"]),
+                    "coverage_start": coverage_start.isoformat(),
+                    "coverage_end": coverage_end.isoformat(),
+                    "card_number": _roster_identifier(raw["card_number"]), "iban": iban,
+                    "bank_name": _roster_text(raw["bank_name"]),
+                    "email": _roster_text(raw["email"]),
+                    "premium_amount": str(premium),
+                    "insured_type": _roster_text(raw["insured_type"]),
+                    "endorsement_number": _roster_text(raw["endorsement_number"]),
+                    "termination_reason": _roster_text(raw["termination_reason"]),
+                }
+                payload = {
+                    "headers": [_roster_cell_json(value) for value in headers],
+                    "cells": {get_column_letter(i + 1): _roster_cell_json(value) for i, value in enumerate(cells)},
+                    "fields": source_fields,
+                }
+                coverage_key = (
+                    company.pk, policy_number, source_fields["endorsement_number"],
+                    national_id, coverage_start.isoformat(), coverage_end.isoformat(),
+                )
+                if coverage_key in seen_coverages:
+                    raise ValueError(f"ردیف {row_number}: ردیف تکراری برای همین بیمه‌نامه، الحاقیه و فرد است.")
+                seen_coverages.add(coverage_key)
+                previous_national = member_to_national.get((company.pk, member_code))
+                if previous_national and previous_national != national_id:
+                    raise ValueError(f"ردیف {row_number}: کد بیمه‌شده در فایل به دو کد ملی متفاوت متصل شده است.")
+                previous_member = national_to_member.get((company.pk, national_id))
+                if previous_member and previous_member != member_code:
+                    raise ValueError(f"ردیف {row_number}: کد ملی در فایل با دو کد بیمه‌شده متفاوت آمده است.")
+                member_to_national[(company.pk, member_code)] = national_id
+                national_to_member[(company.pk, national_id)] = member_code
+                if relationship == Person.Relationship.EMPLOYEE:
+                    primary_codes[(company.pk, member_code)] = national_id
+                parsed.append({
+                    "source_row": row_number, "company_id": company.pk,
+                    "company_code": company.code, "company_name": company.name,
+                    "national_id": national_id, "member_code": member_code,
+                    "primary_member_code": primary_code, "relationship": relationship,
+                    "birth_date": birth_date.isoformat(),
+                    "coverage_start": coverage_start.isoformat(),
+                    "coverage_end": coverage_end.isoformat(),
+                    "has_active_roster": has_active_roster, "source_data": payload,
+                    "source_fields": source_fields, "premium_amount": str(premium),
+                    "policy_number": policy_number,
+                    "endorsement_number": source_fields["endorsement_number"],
+                })
+            except (ValueError, ValidationError, PermissionDenied) as exc:
+                errors.append(str(exc))
+
+        parent_map = dict(primary_codes)
+        ambiguous_parent_codes = set()
+        company_ids = {item["company_id"] for item in parsed}
+        historical_parent_rows = InsuredRosterRecord.objects.filter(
+            company_id__in=company_ids, person__relationship=Person.Relationship.EMPLOYEE,
+        ).values_list("company_id", "member_code", "person__national_id").distinct()
+        for company_id, member_code, national_id in historical_parent_rows:
+            key = (company_id, member_code)
+            if key in parent_map and parent_map[key] != national_id:
+                ambiguous_parent_codes.add(key)
+            else:
+                parent_map.setdefault(key, national_id)
+        for person in Person.objects.filter(
+            relationship=Person.Relationship.EMPLOYEE,
+            insurance_member_code__gt="",
+        ).values("pk", "company_id", "national_id", "insurance_member_code"):
+            if person["company_id"]:
+                key = (person["company_id"], person["insurance_member_code"])
+                if key in parent_map and parent_map[key] != person["national_id"]:
+                    ambiguous_parent_codes.add(key)
+                else:
+                    parent_map.setdefault(key, person["national_id"])
+
+        identity_by_person = {}
+        consistent_rows = []
+        identity_fields = (
+            "first_name", "last_name", "birth_date", "personnel_code", "mobile",
+            "iban", "father_name", "gender", "identity_number", "place_of_issue",
+            "email", "bank_name", "bank_account_number", "card_number",
+        )
+        for item in parsed:
+            source = item["source_data"]["fields"]
+            identity = tuple(source.get(field) for field in identity_fields)
+            previous = identity_by_person.get(item["national_id"])
+            if previous is not None and previous != identity:
+                errors.append(
+                    f"ردیف {item['source_row']}: اطلاعات هویتی یک کد ملی در ردیف‌های مختلف فایل یکسان نیست؛ "
+                    "ابتدا فایل منبع را اصلاح کنید."
+                )
+                continue
+            identity_by_person[item["national_id"]] = identity
+            consistent_rows.append(item)
+        parsed = consistent_rows
+
+        active_roster_by_person = {}
+        for item in parsed:
+            if item["has_active_roster"]:
+                active_roster_by_person[item["national_id"]] = True
+        seen_people = set()
+        for item in parsed:
+            row_number = item["source_row"]
+            try:
+                company = Company.objects.get(pk=item["company_id"], is_active=True)
+                employee_national_id = ""
+                if item["relationship"] != Person.Relationship.EMPLOYEE:
+                    parent_key = (company.pk, item["primary_member_code"])
+                    if parent_key in ambiguous_parent_codes:
+                        raise ValueError(
+                            f"ردیف {row_number}: کد بیمه‌شده اصلی در سوابق قبلی به بیش از یک شخص متصل است؛ "
+                            "ابتدا کدهای بیمه‌شده را تعیین تکلیف کنید."
+                        )
+                    employee_national_id = parent_map.get(parent_key, "")
+                    if not employee_national_id:
+                        raise ValueError(
+                            f"ردیف {row_number}: بیمه‌شده اصلی با کد {item['primary_member_code']} "
+                            "در همین فایل یا سوابق قبلی پیدا نشد."
+                        )
+                    if employee_national_id == item["national_id"]:
+                        raise ValueError(f"ردیف {row_number}: فرد نمی‌تواند سرپرست خودش باشد.")
+                person = Person.objects.filter(national_id=item["national_id"]).first()
+                if person:
+                    if not _roster_person_company_matches(person, company):
+                        raise ValueError(f"ردیف {row_number}: شرکت این کد ملی با شرکت ثبت‌شده در سامانه متفاوت است؛ انتقال خودکار ممنوع است.")
+                    if person.relationship != item["relationship"]:
+                        raise ValueError(f"ردیف {row_number}: نوع اصلی/تحت‌تکفل با سابقه هویتی سامانه مغایر است.")
+                    if item["relationship"] != Person.Relationship.EMPLOYEE:
+                        parent = Person.objects.filter(national_id=employee_national_id).first()
+                        if not parent or person.employee_id != parent.pk:
+                            raise ValueError(f"ردیف {row_number}: سرپرست ثبت‌شده فرد با کد بیمه‌شده اصلی فایل مغایر است.")
+                        if person.user_id:
+                            raise ValueError(f"ردیف {row_number}: فرد تحت تکفل دارای حساب مستقل است؛ مغایرت باید جداگانه بررسی شود.")
+                    before, changes = _roster_changes(person, item["source_fields"])
+                    item["person_before"], item["changes"] = before, changes
+                    item["change_count"] = len(changes)
+                    item["is_existing"], item["create_person"] = True, False
+                else:
+                    item["person_before"], item["changes"] = {}, {}
+                    item["change_count"] = 0
+                    item["is_existing"] = False
+                    item["create_person"] = item["national_id"] not in seen_people
+                item["employee_national_id"] = employee_national_id
+                item["person_has_active_roster"] = active_roster_by_person.get(item["national_id"], False)
+                seen_people.add(item["national_id"])
+                valid.append(item)
+            except (ValueError, ValidationError, Company.DoesNotExist) as exc:
+                errors.append(str(exc))
+    finally:
+        workbook.close()
+    return valid, errors
+
 
 
 def _preview_people(user, mapped_rows):
@@ -736,7 +1166,11 @@ def profile_import(request, profile):
         is_staff_user = _staff(request.user)
         if not representative_ids and not is_staff_user:
             raise PermissionDenied
-    form = FlexibleExcelImportForm(request.POST or None, request.FILES or None, profile=spec)
+    form = (
+        FixedInsuredRosterImportForm(request.POST or None, request.FILES or None)
+        if profile == "insured_roster"
+        else FlexibleExcelImportForm(request.POST or None, request.FILES or None, profile=spec)
+    )
     batch = None
     errors = []
     preview_rows = []
@@ -748,17 +1182,22 @@ def profile_import(request, profile):
         if file_error:
             form.add_error("file", file_error)
         else:
-            mapping = form.column_mapping
+            mapping = {"layout": "insurer_roster_A_AH"} if profile == "insured_roster" else form.column_mapping
             try:
-                mapped_rows = _mapped_rows(upload, mapping, form.cleaned_data["header_row"])
-                if profile == "people_roster":
-                    valid_rows, errors = _preview_people(request.user, mapped_rows)
-                elif profile == "claims":
-                    valid_rows, errors = _preview_claims(request.user, mapped_rows)
-                elif profile == "assets":
-                    valid_rows, errors = _preview_assets(request.user, mapped_rows)
+                if profile == "insured_roster":
+                    valid_rows, errors = _preview_insured_roster(
+                        request.user, upload, form.cleaned_data["header_row"]
+                    )
                 else:
-                    valid_rows, errors = _preview_contracts(request.user, mapped_rows)
+                    mapped_rows = _mapped_rows(upload, mapping, form.cleaned_data["header_row"])
+                    if profile == "people_roster":
+                        valid_rows, errors = _preview_people(request.user, mapped_rows)
+                    elif profile == "claims":
+                        valid_rows, errors = _preview_claims(request.user, mapped_rows)
+                    elif profile == "assets":
+                        valid_rows, errors = _preview_assets(request.user, mapped_rows)
+                    else:
+                        valid_rows, errors = _preview_contracts(request.user, mapped_rows)
                 upload.seek(0)
                 batch = ImportBatch.objects.create(
                     batch_number="IMP-" + secrets.token_hex(5).upper(),
@@ -767,7 +1206,8 @@ def profile_import(request, profile):
                     uploaded_by=request.user,
                     status=(
                         ImportBatch.Status.VALIDATED
-                        if valid_rows else ImportBatch.Status.FAILED
+                        if valid_rows and (profile != "insured_roster" or not errors)
+                        else ImportBatch.Status.FAILED
                     ),
                     total_rows=len(valid_rows) + len(errors),
                     valid_rows=len(valid_rows),
@@ -776,7 +1216,18 @@ def profile_import(request, profile):
                     preview_data=valid_rows,
                     column_mapping={**mapping, "_header_row": form.cleaned_data["header_row"]},
                 )
-                preview_rows = valid_rows[:MAX_PREVIEW_ROWS]
+                if profile == "insured_roster":
+                    preview_rows = []
+                    for item in valid_rows:
+                        display_item = dict(item)
+                        display_item["change_items"] = [
+                            {"key": key, "label": INSURED_ROSTER_FIELD_LABELS.get(key, key),
+                             "old": change.get("old"), "new": change.get("new")}
+                            for key, change in item.get("changes", {}).items()
+                        ]
+                        preview_rows.append(display_item)
+                else:
+                    preview_rows = valid_rows[:MAX_PREVIEW_ROWS]
             except (ValueError, ValidationError) as exc:
                 form.add_error("file", str(exc))
     candidate_batches = ImportBatch.objects.filter(
@@ -785,7 +1236,9 @@ def profile_import(request, profile):
     ).select_related("uploaded_by").order_by("-created_at")[:100]
     pending_batches = []
     for item in candidate_batches:
-        item.can_confirm = _can_review_batch(request.user, item) and item.uploaded_by_id != request.user.pk
+        item.can_confirm = _can_review_batch(request.user, item) and (
+            item.uploaded_by_id != request.user.pk or profile == "insured_roster"
+        ) and (profile != "insured_roster" or item.invalid_rows == 0)
         if item.uploaded_by_id == request.user.pk or item.can_confirm:
             pending_batches.append(item)
         if len(pending_batches) >= 30:
@@ -797,9 +1250,14 @@ def profile_import(request, profile):
         "batch": batch,
         "errors": errors[:100],
         "preview_rows": preview_rows,
-        "confirm_available": bool(batch and batch.valid_rows and _can_review(request.user, profile) and batch.uploaded_by_id != request.user.pk),
+        "confirm_available": bool(
+            batch and batch.valid_rows and _can_review(request.user, profile)
+            and (profile != "insured_roster" or batch.invalid_rows == 0)
+            and (batch.uploaded_by_id != request.user.pk or profile == "insured_roster")
+        ),
         "pending_batches": pending_batches,
         "can_confirm_batches": _can_review(request.user, profile),
+        "insured_roster": profile == "insured_roster",
     })
 
 
@@ -956,6 +1414,191 @@ def _process_people_batch(batch, reviewer):
                             "is_active": False,
                         },
                     )
+
+
+
+def _process_insured_roster_batch(batch, reviewer, post_data):
+    if not has_role(reviewer, RoleAssignment.Role.SYSTEM_ADMIN):
+        raise PermissionDenied("تأیید نهایی فهرست بیمه‌شدگان فقط برای مدیر سامانه مجاز است.")
+    if not has_role(batch.uploaded_by, RoleAssignment.Role.SYSTEM_ADMIN):
+        raise PermissionDenied("انتصاب مدیر سامانه بارگذار در زمان تأیید معتبر نیست.")
+    today = timezone.localdate()
+    if batch.invalid_rows:
+        raise ValidationError("فهرست بیمه‌شدگان دارای ردیف نامعتبر است؛ برای جلوگیری از ورود ناقص خانواده‌ها، کل فایل باید اصلاح و دوباره بارگذاری شود.")
+    rows = batch.preview_data
+    if not isinstance(rows, list) or not rows:
+        raise ValidationError("فهرست ردیف‌های آماده ثبت خالی یا نامعتبر است.")
+
+    primary_rows = [
+        row for row in rows
+        if row.get("relationship") == Person.Relationship.EMPLOYEE and row.get("create_person")
+    ]
+    for row in primary_rows:
+        company = Company.objects.select_for_update().filter(
+            pk=row["company_id"], code=row["company_code"], is_active=True
+        ).first()
+        if not company:
+            raise ValidationError(f"ردیف {row['source_row']}: شرکت پس از پیش‌نمایش غیرفعال یا تغییر کرده است.")
+        if Person.objects.select_for_update().filter(national_id=row["national_id"]).exists():
+            raise ValidationError(f"ردیف {row['source_row']}: کد ملی پس از پیش‌نمایش توسط عملیات دیگری ثبت شده است.")
+        source = row["source_data"]["fields"]
+        person_data = _insured_roster_person_data(source)
+        person_data["birth_date"] = date.fromisoformat(person_data["birth_date"])
+        has_active_roster = row["person_has_active_roster"]
+        person = Person.objects.create(
+            company=company, national_id=row["national_id"],
+            relationship=Person.Relationship.EMPLOYEE,
+            is_active=True, is_insured=has_active_roster, **person_data,
+        )
+        employment_start = today
+        PersonEmployment.objects.create(
+            person=person, company=company, personnel_code=source["personnel_code"],
+            job_title="بیمه‌شده ثبت‌شده از فهرست بیمه‌گر",
+            valid_from=employment_start,
+            valid_until=None if has_active_roster else today,
+            status=PersonEmployment.Status.ACTIVE if has_active_roster else PersonEmployment.Status.TERMINATED,
+            source_reference=batch.batch_number,
+            created_by=batch.uploaded_by, approved_by=reviewer,
+        )
+        if has_active_roster:
+            provision_insured_person_account(
+                person, company=company, actor=reviewer, source_reference=batch.batch_number,
+            )
+
+    dependent_rows = [
+        row for row in rows
+        if row.get("relationship") != Person.Relationship.EMPLOYEE and row.get("create_person")
+    ]
+    for row in dependent_rows:
+        company = Company.objects.select_for_update().filter(
+            pk=row["company_id"], code=row["company_code"], is_active=True
+        ).first()
+        if not company:
+            raise ValidationError(f"ردیف {row['source_row']}: شرکت پس از پیش‌نمایش غیرفعال یا تغییر کرده است.")
+        if Person.objects.select_for_update().filter(national_id=row["national_id"]).exists():
+            raise ValidationError(f"ردیف {row['source_row']}: کد ملی فرد تحت تکفل پس از پیش‌نمایش ثبت شده است.")
+        employee = Person.objects.select_for_update().filter(
+            national_id=row["employee_national_id"],
+            relationship=Person.Relationship.EMPLOYEE, employee__isnull=True,
+        ).first()
+        if not employee or not _roster_person_company_matches(employee, company):
+            raise ValidationError(f"ردیف {row['source_row']}: بیمه‌شده اصلی معتبر در شرکت یکسان پیدا نشد.")
+        source = row["source_data"]["fields"]
+        person_data = _insured_roster_person_data(source)
+        person_data["birth_date"] = date.fromisoformat(person_data["birth_date"])
+        Person.objects.create(
+            company=company, national_id=row["national_id"],
+            relationship=row["relationship"], employee=employee,
+            is_active=True, is_insured=row["person_has_active_roster"],
+            **person_data,
+        )
+
+    checked_people = set()
+    checked_source_versions = set()
+    for row in rows:
+        company = Company.objects.select_for_update().filter(
+            pk=row["company_id"], code=row["company_code"], is_active=True
+        ).first()
+        if not company:
+            raise ValidationError(f"ردیف {row['source_row']}: شرکت پس از پیش‌نمایش غیرفعال یا تغییر کرده است.")
+        person = Person.objects.select_for_update().filter(national_id=row["national_id"]).first()
+        if not person or not _roster_person_company_matches(person, company):
+            raise ValidationError(f"ردیف {row['source_row']}: هویت شخص یا شرکت او پس از پیش‌نمایش تغییر کرده است.")
+        if person.relationship != row["relationship"]:
+            raise ValidationError(f"ردیف {row['source_row']}: نوع رابطه شخص پس از پیش‌نمایش تغییر کرده است.")
+        if person.relationship != Person.Relationship.EMPLOYEE:
+            employee = Person.objects.filter(
+                national_id=row["employee_national_id"],
+                relationship=Person.Relationship.EMPLOYEE,
+            ).first()
+            if not employee or person.employee_id != employee.pk:
+                raise ValidationError(f"ردیف {row['source_row']}: ارتباط فرد تحت تکفل با بیمه‌شده اصلی تغییر کرده است.")
+            if person.user_id:
+                raise ValidationError(f"ردیف {row['source_row']}: فرد تحت تکفل دارای حساب مستقل است؛ ابتدا مغایرت حساب او را جداگانه بررسی کنید.")
+
+        before = _person_roster_snapshot(person) if row.get("is_existing") else {}
+        changes = row.get("changes", {}) if row.get("is_existing") else {}
+        if row.get("is_existing") and person.pk not in checked_people:
+            if before != row.get("person_before", {}):
+                raise ValidationError(
+                    f"ردیف {row['source_row']}: اطلاعات شخص پس از پیش‌نمایش تغییر کرده است؛ فایل را دوباره بارگذاری کنید."
+                )
+            checked_people.add(person.pk)
+        source_version_key = (person.pk, row["policy_number"], row["endorsement_number"])
+        if row.get("is_existing") and source_version_key not in checked_source_versions:
+            latest_source = InsuredRosterRecord.objects.filter(
+                person=person, policy_number=row["policy_number"],
+                endorsement_number=row["endorsement_number"],
+            ).order_by("-version").first()
+            latest_fields = latest_source.source_data.get("fields", {}) if latest_source else {}
+            for field in INSURED_ROSTER_SOURCE_ONLY_FIELDS:
+                if field in changes and latest_fields.get(field) != changes[field].get("old"):
+                    raise ValidationError(
+                        f"ردیف {row['source_row']}: سابقه پوشش پس از پیش‌نمایش تغییر کرده است؛ فایل را دوباره بارگذاری کنید."
+                    )
+            checked_source_versions.add(source_version_key)
+        requested_fields = [
+            field for field in changes
+            if post_data.get(f"approve_{row['source_row']}_{field}") == "1"
+        ]
+        source = row["source_data"]["fields"]
+        person_data = _insured_roster_person_data(source)
+        model_fields_changed = []
+        for field in requested_fields:
+            if field not in INSURED_ROSTER_PERSON_FIELDS:
+                continue
+            value = person_data[field]
+            if field == "birth_date" and value:
+                value = date.fromisoformat(value)
+            if getattr(person, field) != value:
+                setattr(person, field, value)
+                model_fields_changed.append(field)
+        if model_fields_changed:
+            person.save(update_fields=tuple(model_fields_changed) + ("updated_at",))
+            if person.user_id:
+                user_fields = []
+                for user_field in ("first_name", "last_name", "mobile"):
+                    if user_field in model_fields_changed:
+                        setattr(person.user, user_field, getattr(person, user_field))
+                        user_fields.append(user_field)
+                if user_fields:
+                    person.user.save(update_fields=user_fields)
+
+        after = _person_roster_snapshot(person)
+        approved_fields = sorted(requested_fields)
+        if not row.get("is_existing"):
+            approved_fields = sorted(set(row["source_data"]["fields"].keys()) | set(INSURED_ROSTER_PERSON_FIELDS))
+        rejected_fields = sorted(set(changes) - set(approved_fields))
+        latest_version = (
+            InsuredRosterRecord.objects.filter(person=person)
+            .aggregate(value=models.Max("version"))["value"] or 0
+        )
+        record = InsuredRosterRecord(
+            person=person, company=company, batch=batch,
+            version=latest_version + 1, source_row=row["source_row"],
+            member_code=row["member_code"], primary_member_code=row["primary_member_code"],
+            policy_number=row["policy_number"], endorsement_number=row["endorsement_number"],
+            coverage_start=date.fromisoformat(row["coverage_start"]),
+            coverage_end=date.fromisoformat(row["coverage_end"]),
+            premium_amount=Decimal(row["premium_amount"]),
+            source_data=row["source_data"], person_before=before, person_after=after,
+            changes=changes, approved_fields=approved_fields,
+            rejected_fields=rejected_fields,
+            imported_by=batch.uploaded_by, approved_by=reviewer,
+        )
+        record.save()
+        record_event(
+            actor=reviewer, action="insured_roster_version_recorded", obj=record,
+            summary="نسخه جدید ردیف فهرست بیمه‌شده و پوشش ثبت شد.",
+            after_data={
+                "person_id": person.pk, "record_id": record.pk,
+                "version": record.version, "source_row": record.source_row,
+                "approved_fields": approved_fields, "rejected_fields": rejected_fields,
+                "changed_field_names": sorted(changes),
+                "is_new_person": not row.get("is_existing", False),
+            },
+            metadata={"batch_number": batch.batch_number},
+        )
 
 
 def _process_claims_batch(batch, reviewer, request):
@@ -1313,7 +1956,7 @@ def profile_import_confirm(request, batch_id):
     profile = batch.source_type
     if profile not in PROFILES or not _can_review_batch(request.user, batch):
         raise PermissionDenied
-    if batch.uploaded_by_id == request.user.pk:
+    if batch.uploaded_by_id == request.user.pk and profile != "insured_roster":
         raise PermissionDenied("بارگذار فایل اجازه تأیید نهایی همان فایل را ندارد.")
     try:
         with transaction.atomic():
@@ -1326,6 +1969,8 @@ def profile_import_confirm(request, batch_id):
                 raise PermissionDenied("پیش‌نمایش این فایل معتبر یا قابل ثبت نیست.")
             if profile == "people_roster":
                 _process_people_batch(batch, request.user)
+            elif profile == "insured_roster":
+                _process_insured_roster_batch(batch, request.user, request.POST)
             elif profile == "claims":
                 _process_claims_batch(batch, request.user, request)
             elif profile == "assets":
