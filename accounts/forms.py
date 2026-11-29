@@ -180,7 +180,12 @@ class RoleAppointmentProposalForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.fields["change_target"].queryset = RoleAssignment.objects.filter(
             is_active=True,
-        ).exclude(role=RoleAssignment.Role.INSURED_PERSON).select_related(
+            role__in=(
+                RoleAssignment.Role.SYSTEM_ADMIN,
+                RoleAssignment.Role.SUBSIDIARY_REP,
+                RoleAssignment.Role.INSURER_REP,
+            ),
+        ).select_related(
             "user", "company", "insurer", "position",
         ).order_by("user__username", "role")
         self.fields["user"].queryset = User.objects.filter(

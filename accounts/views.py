@@ -564,6 +564,8 @@ def role_appointment_proposals(request):
         is_active=True, valid_from__lte=today,
     ).filter(models.Q(valid_until__isnull=True) | models.Q(valid_until__gte=today)).exclude(
         role=RoleAssignment.Role.INSURED_PERSON,
+    ).filter(
+        role__in=(RoleAssignment.Role.SYSTEM_ADMIN, RoleAssignment.Role.SUBSIDIARY_REP, RoleAssignment.Role.INSURER_REP)
     ).select_related("user", "company", "insurer", "position", "organizational_unit").order_by("user__username")
     proposals = AppointmentProposal.objects.filter(requested_by=request.user).select_related(
         "user", "reviewed_by", "company", "insurer",
@@ -583,7 +585,12 @@ def role_appointment_end(request, assignment_id):
     from datetime import date
     from .models import AppointmentProposal, RoleAssignment
     from auditlog.services import record_event
-    assignment = get_object_or_404(RoleAssignment, pk=assignment_id, is_active=True)
+    assignment = get_object_or_404(
+        RoleAssignment,
+        pk=assignment_id,
+        is_active=True,
+        role__in=(RoleAssignment.Role.SYSTEM_ADMIN, RoleAssignment.Role.SUBSIDIARY_REP, RoleAssignment.Role.INSURER_REP),
+    )
     try:
         effective_date = date.fromisoformat(request.POST.get("effective_date", ""))
         reason = (request.POST.get("reason") or "").strip()

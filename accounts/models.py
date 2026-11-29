@@ -850,9 +850,14 @@ class AppointmentProposal(models.Model):
                 errors["operation"] = "برای خاتمه دقیقاً یک انتصاب هدف باید انتخاب شود."
             if self.target_role_assignment_id and (
                 self.target_role_assignment.user_id != self.user_id
+                or self.target_role_assignment.role in {
+                    RoleAssignment.Role.INSURED_PERSON,
+                    RoleAssignment.Role.INSURANCE_SPECIALIST,
+                    RoleAssignment.Role.DEPARTMENT_HEAD,
+                }
                 or (self.status == self.Status.PENDING and not self.target_role_assignment.is_active)
             ):
-                errors["target_role_assignment"] = "انتصاب هدف فعال یا متعلق به همین حساب نیست."
+                errors["target_role_assignment"] = "این نقش از مسیر مستقل سمت داخلی/بیمه‌شده مدیریت می‌شود یا انتصاب هدف معتبر نیست."
             if self.target_position_assignment_id and (
                 self.target_position_assignment.user_id != self.user_id
                 or (self.status == self.Status.PENDING and not self.target_position_assignment.is_active)
@@ -874,8 +879,16 @@ class AppointmentProposal(models.Model):
                 bool(self.target_role_assignment_id) == bool(self.target_position_assignment_id)
             ):
                 errors["operation"] = "برای تغییر دقیقاً یک انتصاب هدف باید انتخاب شود."
-            if self.target_role_assignment_id and (self.target_role_assignment.user_id != self.user_id or (self.status == self.Status.PENDING and not self.target_role_assignment.is_active)):
-                errors["target_role_assignment"] = "انتصاب هدف متعلق به حساب دیگری است."
+            if self.target_role_assignment_id and (
+                self.target_role_assignment.user_id != self.user_id
+                or self.target_role_assignment.role in {
+                    RoleAssignment.Role.INSURED_PERSON,
+                    RoleAssignment.Role.INSURANCE_SPECIALIST,
+                    RoleAssignment.Role.DEPARTMENT_HEAD,
+                }
+                or (self.status == self.Status.PENDING and not self.target_role_assignment.is_active)
+            ):
+                errors["target_role_assignment"] = "این نقش از مسیر مستقل سمت داخلی/بیمه‌شده مدیریت می‌شود یا انتصاب هدف معتبر نیست."
             if self.target_position_assignment_id and (self.target_position_assignment.user_id != self.user_id or (self.status == self.Status.PENDING and not self.target_position_assignment.is_active)):
                 errors["target_position_assignment"] = "انتصاب هدف متعلق به حساب دیگری است."
             if self.operation == self.Operation.CHANGE:
