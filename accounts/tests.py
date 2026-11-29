@@ -309,7 +309,7 @@ class SubsidiaryRepresentativeAssignmentIntegrityTests(TestCase):
                 valid_from=self.today + timedelta(days=5),
                 valid_until=self.today + timedelta(days=20),
             )
-        self.assertIn("approved_by", missing_approval.exception.message_dict)
+        self.assertIn("exception_approved_by", missing_approval.exception.message_dict)
 
         non_admin = self._user("rep-multi-company-non-admin")
         with self.assertRaises(ValidationError) as invalid_approval:
@@ -319,9 +319,9 @@ class SubsidiaryRepresentativeAssignmentIntegrityTests(TestCase):
                 line_code="motor",
                 valid_from=self.today + timedelta(days=5),
                 valid_until=self.today + timedelta(days=20),
-                approved_by=non_admin,
+                exception_approved_by=non_admin,
             )
-        self.assertIn("approved_by", invalid_approval.exception.message_dict)
+        self.assertIn("exception_approved_by", invalid_approval.exception.message_dict)
 
         administrator = self._user("rep-multi-company-admin")
         RoleAssignment.objects.create(
@@ -336,10 +336,10 @@ class SubsidiaryRepresentativeAssignmentIntegrityTests(TestCase):
             line_code="motor",
             valid_from=self.today + timedelta(days=5),
             valid_until=self.today + timedelta(days=20),
-            approved_by=administrator,
+            exception_approved_by=administrator,
             reason="استثنای موردی با تأیید مدیر سامانه؛ شرکت و رشته محدود و زمان‌دار",
         )
-        self.assertEqual(approved.approved_by_id, administrator.pk)
+        self.assertEqual(approved.exception_approved_by_id, administrator.pk)
 
     def test_sequential_company_appointments_do_not_require_multi_company_exception(self):
         representative = self._user("rep-sequential-company")
@@ -740,6 +740,25 @@ class AdminAuditTrailTests(TestCase):
         self.assertEqual(event.after_data["company_id"], company.pk)
         self.assertEqual(event.after_data["line_code"], "health")
 
+    def test_system_admin_cannot_bypass_head_approval_through_assignment_admin(self):
+        from accounts.models import PositionAssignment, RoleAssignment
+        administrator = User.objects.create_user(
+            username="proposal-only-admin", password="StrongPass!2026",
+            is_staff=True, must_change_password=False,
+        )
+        RoleAssignment.objects.create(
+            user=administrator, role=RoleAssignment.Role.SYSTEM_ADMIN,
+            reason="مدیر سامانه برای آزمون مسدودسازی مسیر مستقیم",
+        )
+        request = RequestFactory().get("/admin/accounts/roleassignment/add/")
+        request.user = administrator
+        role_admin = admin.site._registry[RoleAssignment]
+        position_admin = admin.site._registry[PositionAssignment]
+        self.assertFalse(role_admin.has_add_permission(request))
+        self.assertFalse(role_admin.has_change_permission(request))
+        self.assertFalse(position_admin.has_add_permission(request))
+        self.assertFalse(position_admin.has_change_permission(request))
+
     def test_user_admin_does_not_expose_technical_or_legacy_role_switches(self):
         model_admin = admin.site._registry[User]
         request = RequestFactory().get("/admin/accounts/user/add/")
@@ -1019,7 +1038,7 @@ class AssignmentAuthorizationHardeningTests(TestCase):
                 reason="نباید به واحد غیرفعال منتسب شود",
             )
 
-    def test_cross_company_exception_cannot_be_approved_by_its_grantor(self):
+    def test_cross_company_exception_cannot_be_self_approved(self):
         company_a = Company.objects.create(code="AUTH-APPROVAL-A", name="شرکت الف")
         company_b = Company.objects.create(code="AUTH-APPROVAL-B", name="شرکت ب")
         representative = User.objects.create_user(
@@ -1047,9 +1066,9 @@ class AssignmentAuthorizationHardeningTests(TestCase):
                 valid_from=self.today + timedelta(days=1),
                 valid_until=self.today + timedelta(days=20),
                 reason="استثنای چندشرکتی با محدوده و تاریخ مشخص",
-                granted_by=administrator, approved_by=administrator,
+                granted_by=administrator, exception_approved_by=representative,
             )
-        self.assertIn("approved_by", raised.exception.message_dict)
+        self.assertIn("exception_approved_by", raised.exception.message_dict)
 
 
 class AuditLogAuthorizationHardeningTests(TestCase):

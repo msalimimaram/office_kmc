@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}پیشنهاد تغییر یا تمدید انتصاب{% endblock %}
+{% block content %}
+<div class="page-heading"><div><p class="eyebrow">مدیریت هویت و انتصاب سازمانی</p><h1>پیشنهاد تغییر یا تمدید انتصاب</h1>
+<p class="muted">تا زمان تأیید رئیس اداره، انتصاب جاری حفظ می‌شود و تغییر پیشنهادی اعمال نخواهد شد.</p></div></div>
+<section class="panel">
+  <h2>انتصاب فعلی</h2><p><strong>{{ person.first_name }} {{ person.last_name }}</strong> · {{ person.national_id }}</p>
+  <p>{{ assignment.position.title }} · {{ assignment.line_code|default:"بدون رشته" }} · {{ assignment.valid_from }} تا {{ assignment.valid_until|default:"بدون پایان" }}</p>
+</section>
+<section class="panel"><h2>جزئیات پیشنهادی جدید</h2>
+<form method="post">{% csrf_token %}
+  <div class="form-row"><label>سمت جدید</label>{{ form.position }}{% for e in form.position.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>
+  <div class="form-row"><label>رشته بیمه</label>{{ form.line_code }}{% for e in form.line_code.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>
+  <div class="form-row"><label>تاریخ اثر</label>{{ form.valid_from }}{% for e in form.valid_from.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>
+  <div class="form-row"><label>پایان اعتبار جدید</label>{{ form.valid_until }}{% for e in form.valid_until.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>
+  <div class="form-row"><label>دلیل</label>{{ form.reason }}{% for e in form.reason.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>
+  {% if form.non_field_errors %}<div class="error-list">{{ form.non_field_errors }}</div>{% endif %}
+  <button class="btn primary" type="submit">ثبت پیشنهاد برای تأیید رئیس اداره</button>
+  <a class="btn secondary" href="{% url 'personnel_assignments' %}?national_id={{ person.national_id }}">بازگشت</a>
+</form></section>
+{% endblock %}

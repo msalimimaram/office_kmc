@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}پیشنهاد نقش‌های عملیاتی{% endblock %}
+{% block content %}
+<div class="page-heading"><div><p class="eyebrow">مدیریت دسترسی‌های عملیاتی</p><h1>پیشنهاد نقش‌های عملیاتی</h1>
+<p class="muted">مدیر سامانه پیشنهاد ایجاد یا تغییر نقش را ثبت می‌کند؛ نقش جدید فقط پس از تأیید رئیس اداره فعال می‌شود.</p></div></div>
+<section class="panel"><h2>ثبت پیشنهاد</h2>
+<form method="post">{% csrf_token %}
+  <div class="form-grid">
+    <div class="form-row"><label>{{ form.operation.label }}</label>{{ form.operation }}{% for e in form.operation.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>
+    <div class="form-row"><label>{{ form.change_target.label }}</label>{{ form.change_target }}{% for e in form.change_target.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>
+    <div class="form-row"><label>{{ form.user.label }}</label>{{ form.user }}{% for e in form.user.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>
+    <div class="form-row"><label>{{ form.company.label }}</label>{{ form.company }}{% for e in form.company.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>
+    <div class="form-row"><label>{{ form.insurer.label }}</label>{{ form.insurer }}{% for e in form.insurer.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>
+    <div class="form-row"><label>{{ form.line_code.label }}</label>{{ form.line_code }}<small>{{ form.line_code.help_text }}</small>{% for e in form.line_code.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>
+    <div class="form-row"><label>{{ form.valid_from.label }}</label>{{ form.valid_from }}{% for e in form.valid_from.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>
+    <div class="form-row"><label>{{ form.valid_until.label }}</label>{{ form.valid_until }}{% for e in form.valid_until.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>
+  </div>
+  <div class="form-row"><label>{{ form.reason.label }}</label>{{ form.reason }}{% for e in form.reason.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>
+  {% if form.non_field_errors %}<div class="error-list">{{ form.non_field_errors }}</div>{% endif %}
+  <button class="btn primary" type="submit">ثبت پیشنهاد برای تأیید رئیس اداره</button>
+</form></section>
+<section class="panel"><h2>نقش‌های عملیاتی معتبر امروز</h2>
+{% if active_assignments %}<div class="table-wrap"><table>
+<thead><tr><th>حساب</th><th>نقش</th><th>دامنه</th><th>رشته</th><th>اعتبار</th><th>خاتمه پیشنهادی</th></tr></thead>
+<tbody>{% for a in active_assignments %}<tr>
+<td>{{ a.user.get_full_name|default:a.user.username }}</td><td>{{ a.get_role_display }}</td>
+<td>{% if a.company %}{{ a.company.name }}{% elif a.insurer %}{{ a.insurer.name }}{% elif a.position %}{{ a.position.title }}{% elif a.organizational_unit %}{{ a.organizational_unit.name }}{% else %}سراسری{% endif %}</td>
+<td>{{ a.line_code|default:"—" }}</td><td>{{ a.valid_from }} تا {{ a.valid_until|default:"بدون پایان" }}</td>
+<td><form method="post" action="{% url 'role_appointment_end' a.pk %}">{% csrf_token %}
+<label>تاریخ اثر</label><input type="date" name="effective_date" min="{{ today|date:'Y-m-d' }}" required>
+<label>دلیل</label><textarea name="reason" rows="2" minlength="5" required></textarea>
+<button class="btn danger" type="submit">پیشنهاد خاتمه</button></form></td>
+</tr>{% endfor %}</tbody></table></div>
+{% else %}<p>نقش فعالی برای نمایش وجود ندارد.</p>{% endif %}
+</section>
+<section class="panel"><h2>پیشنهادهای ثبت‌شده توسط شما</h2>
+{% if proposals %}<div class="table-wrap"><table><thead><tr><th>زمان</th><th>حساب</th><th>عملیات</th><th>نقش</th><th>وضعیت</th><th>بازبین</th><th>یادداشت</th></tr></thead>
+<tbody>{% for p in proposals %}<tr><td>{{ p.created_at }}</td><td>{{ p.user }}</td><td>{{ p.get_operation_display }}</td><td>{% if p.target_role_assignment %}{{ p.target_role_assignment.get_role_display }}{% else %}{{ p.get_role_display }}{% endif %}</td><td>{{ p.get_status_display }}</td><td>{{ p.reviewed_by|default:"—" }}</td><td>{{ p.review_note|default:"—" }}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}<p>هنوز پیشنهادی ثبت نکرده‌اید.</p>{% endif %}
+</section>
+{% if can_review_appointments %}<section class="panel"><h2>نظارت رئیس اداره</h2><a class="btn secondary" href="{% url 'appointment_proposals' %}">صف بررسی پیشنهادها</a></section>{% endif %}
+<section class="panel"><a href="{% url 'personnel_assignments' %}">مدیریت سمت‌های داخلی اداره بیمه</a></section>
+{% endblock %}

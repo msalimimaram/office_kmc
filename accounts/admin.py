@@ -125,6 +125,7 @@ def _role_assignment_snapshot(obj):
         "is_active": obj.is_active,
         "reason": obj.reason,
         "approved_by_id": obj.approved_by_id,
+        "exception_approved_by_id": obj.exception_approved_by_id,
         "granted_by_id": obj.granted_by_id,
     }
 
@@ -334,7 +335,7 @@ class RoleAssignmentAdmin(admin.ModelAdmin):
         return obj is None and self._bootstrap_request(request)
 
     def has_add_permission(self, request):
-        return is_system_admin(request) or self._bootstrap_request(request)
+        return self._bootstrap_request(request)
 
     def has_change_permission(self, request, obj=None):
         return is_system_admin(request)
@@ -495,10 +496,10 @@ class PositionAssignmentAdmin(admin.ModelAdmin):
         return is_system_admin(request)
 
     def has_add_permission(self, request):
-        return is_system_admin(request)
+        return False
 
     def has_change_permission(self, request, obj=None):
-        return is_system_admin(request)
+        return False
 
     def has_delete_permission(self, request, obj=None):
         return False

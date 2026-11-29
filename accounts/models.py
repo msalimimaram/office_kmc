@@ -207,6 +207,11 @@ class RoleAssignment(models.Model):
         "accounts.User", null=True, blank=True, on_delete=models.PROTECT,
         related_name="approved_role_assignments",
     )
+    exception_approved_by = models.ForeignKey(
+        "accounts.User", null=True, blank=True, on_delete=models.PROTECT,
+        related_name="approved_role_assignment_exceptions",
+        verbose_name="تأییدکننده استثنای چندشرکتی",
+    )
     created_at = models.DateTimeField("ایجاد", auto_now_add=True)
     updated_at = models.DateTimeField("آخرین تغییر", auto_now=True)
 
@@ -241,6 +246,12 @@ class RoleAssignment(models.Model):
     def clean(self):
         super().clean()
         errors = {}
+        if self.is_active and self.user_id and not self.user.is_active:
+            errors["user"] = "حساب غیرفعال نمی‌تواند انتصاب دسترسی فعال داشته باشد."
+        if self.is_active and self.role == self.Role.SUBSIDIARY_REP and self.company_id and not self.company.is_active:
+            errors["company"] = "نماینده فعال نمی‌تواند به شرکت غیرفعال منتسب باشد."
+        if self.is_active and self.role == self.Role.INSURER_REP and self.insurer_id and not self.insurer.is_active:
+            errors["insurer"] = "نماینده فعال نمی‌تواند به بیمه‌گر غیرفعال منتسب باشد."
         if self.valid_until and self.valid_until < self.valid_from:
             errors["valid_until"] = "پایان اعتبار نمی‌تواند قبل از شروع اعتبار باشد."
         if self.role == self.Role.DEPARTMENT_HEAD and self.is_active and self.valid_from:
@@ -315,7 +326,7 @@ class RoleAssignment(models.Model):
                     previous = type(self)._base_manager.filter(pk=self.pk).values(
                         "role", "user_id", "company_id", "line_code",
                         "valid_from", "valid_until", "is_active",
-                        "reason", "approved_by_id",
+                        "reason", "approved_by_id", "exception_approved_by_id",
                     ).first()
 
                 scope_fields = (
@@ -323,7 +334,7 @@ class RoleAssignment(models.Model):
                     "valid_until", "is_active",
                 )
                 approval_fields = scope_fields + (
-                    "line_code", "reason", "approved_by_id",
+                    "line_code", "reason", "approved_by_id", "exception_approved_by_id",
                 )
                 scope_changed = previous is None or any(
                     previous[field] != getattr(self, field)
@@ -385,21 +396,21 @@ class RoleAssignment(models.Model):
                         errors["reason"] = (
                             "برای نمایندگی هم‌زمان چند شرکت، ثبت دلیل استثنا الزامی است."
                         )
-                    if not self.approved_by_id:
-                        errors["approved_by"] = (
-                            "نمایندگی هم‌زمان چند شرکت نیازمند تأیید مدیر سامانه است."
+                    if not self.exception_approved_by_id:
+                        errors["exception_approved_by"] = (
+                            "نمایندگی هم‌زمان چند شرکت نیازمند تأیید مستقل مدیر سامانه است."
                         )
-                    elif self.approved_by_id in {self.user_id, self.granted_by_id}:
-                        errors["approved_by"] = (
-                            "تأییدکننده باید مستقل از نماینده و ثبت‌کننده انتصاب باشد."
+                    elif self.exception_approved_by_id == self.user_id:
+                        errors["exception_approved_by"] = (
+                            "مدیر سامانه نمی‌تواند استثنای چندشرکتی مربوط به انتصاب خودش را تأیید کند."
                         )
                     else:
                         from accounts.access import has_role
                         if not has_role(
-                            self.approved_by,
+                            self.exception_approved_by,
                             self.Role.SYSTEM_ADMIN,
                         ):
-                            errors["approved_by"] = (
+                            errors["exception_approved_by"] = (
                                 "تأیید استثنای چندشرکتی فقط توسط مدیر سامانه فعال مجاز است."
                             )
 
@@ -582,6 +593,8 @@ class PositionAssignment(models.Model):
     def clean(self):
         super().clean()
         errors = {}
+        if self.is_active and self.user_id and not self.user.is_active:
+            errors["user"] = "حساب غیرفعال نمی‌تواند انتصاب سمت فعال داشته باشد."
         if self.valid_until and self.valid_until < self.valid_from:
             errors["valid_until"] = "پایان اعتبار نمی‌تواند قبل از شروع باشد."
         if self.position_id and self.unit_id and self.position.unit_id != self.unit_id:
@@ -732,3 +745,230 @@ class UserNotification(models.Model):
 
     def __str__(self):
         return f"{self.recipient} — {self.title}"
+
+
+class AppointmentProposal(models.Model):
+    """Immutable proposal; business access is granted only after department-head approval."""
+
+    objects = ProtectedAuthorizationAssignmentQuerySet.as_manager()
+
+    class Operation(models.TextChoices):
+        ASSIGN = "assign", "انتصاب جدید"
+        CHANGE = "change", "تغییر یا تمدید"
+        END = "end", "خاتمه انتصاب"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار تأیید"
+        APPROVED = "approved", "تأیید و اجرا شده"
+        REJECTED = "rejected", "رد شده"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="appointment_proposals",
+    )
+    person = models.ForeignKey(
+        "organizations.Person", null=True, blank=True, on_delete=models.PROTECT,
+        related_name="appointment_proposals",
+    )
+    operation = models.CharField(max_length=12, choices=Operation.choices)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    role = models.CharField(max_length=32, choices=RoleAssignment.Role.choices, blank=True)
+    company = models.ForeignKey(
+        "organizations.Company", null=True, blank=True, on_delete=models.PROTECT,
+        related_name="appointment_proposals",
+    )
+    insurer = models.ForeignKey(
+        "insurance.Insurer", null=True, blank=True, on_delete=models.PROTECT,
+        related_name="appointment_proposals",
+    )
+    organizational_unit = models.ForeignKey(
+        OrganizationalUnit, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="appointment_proposals",
+    )
+    position = models.ForeignKey(
+        OrganizationalPosition, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="appointment_proposals",
+    )
+    line_code = models.CharField(max_length=40, blank=True)
+    valid_from = models.DateField(default=timezone.localdate)
+    valid_until = models.DateField(null=True, blank=True)
+    reason = models.TextField()
+    target_role_assignment = models.ForeignKey(
+        RoleAssignment, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="replacement_proposals",
+    )
+    target_position_assignment = models.ForeignKey(
+        PositionAssignment, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="replacement_proposals",
+    )
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="requested_appointment_proposals",
+    )
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="reviewed_appointment_proposals",
+    )
+    exception_approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="approved_appointment_exceptions",
+    )
+    applied_role_assignment = models.ForeignKey(
+        RoleAssignment, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="source_appointment_proposals",
+    )
+    applied_position_assignment = models.ForeignKey(
+        PositionAssignment, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="source_appointment_proposals",
+    )
+    review_note = models.TextField(blank=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("status", "-created_at", "-pk")
+        indexes = [
+            models.Index(fields=("status", "created_at"), name="appt_proposal_status_time"),
+            models.Index(fields=("user", "status"), name="appt_proposal_user_status"),
+        ]
+        verbose_name = "پیشنهاد انتصاب"
+        verbose_name_plural = "پیشنهادهای انتصاب"
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.valid_until and self.valid_until < self.valid_from:
+            errors["valid_until"] = "پایان اعتبار نمی‌تواند قبل از شروع باشد."
+        if len((self.reason or "").strip()) < 5:
+            errors["reason"] = "دلیل پیشنهاد باید حداقل پنج نویسه داشته باشد."
+        if self.user_id and not self.user.is_active:
+            errors["user"] = "حساب غیرفعال نمی‌تواند موضوع انتصاب باشد."
+        if self.person_id and self.person.user_id and self.person.user_id != self.user_id:
+            errors["person"] = "شخص انتخاب‌شده به حساب کاربری دیگری متصل است."
+        if self.operation == self.Operation.END:
+            if bool(self.target_role_assignment_id) == bool(self.target_position_assignment_id):
+                errors["operation"] = "برای خاتمه دقیقاً یک انتصاب هدف باید انتخاب شود."
+            if self.target_role_assignment_id and (
+                self.target_role_assignment.user_id != self.user_id
+                or (self.status == self.Status.PENDING and not self.target_role_assignment.is_active)
+            ):
+                errors["target_role_assignment"] = "انتصاب هدف فعال یا متعلق به همین حساب نیست."
+            if self.target_position_assignment_id and (
+                self.target_position_assignment.user_id != self.user_id
+                or (self.status == self.Status.PENDING and not self.target_position_assignment.is_active)
+            ):
+                errors["target_position_assignment"] = "سمت هدف فعال یا متعلق به همین حساب نیست."
+            target_start = (
+                self.target_role_assignment.valid_from if self.target_role_assignment_id
+                else self.target_position_assignment.valid_from if self.target_position_assignment_id
+                else None
+            )
+            if self.status == self.Status.PENDING and target_start and self.valid_from <= target_start:
+                errors["valid_from"] = "تاریخ اثر خاتمه باید بعد از شروع انتصاب هدف باشد."
+        else:
+            if self.operation == self.Operation.ASSIGN and (
+                self.target_role_assignment_id or self.target_position_assignment_id
+            ):
+                errors["operation"] = "برای انتصاب جدید، انتصاب هدف انتخاب نکنید."
+            if self.operation == self.Operation.CHANGE and (
+                bool(self.target_role_assignment_id) == bool(self.target_position_assignment_id)
+            ):
+                errors["operation"] = "برای تغییر دقیقاً یک انتصاب هدف باید انتخاب شود."
+            if self.target_role_assignment_id and (self.target_role_assignment.user_id != self.user_id or (self.status == self.Status.PENDING and not self.target_role_assignment.is_active)):
+                errors["target_role_assignment"] = "انتصاب هدف متعلق به حساب دیگری است."
+            if self.target_position_assignment_id and (self.target_position_assignment.user_id != self.user_id or (self.status == self.Status.PENDING and not self.target_position_assignment.is_active)):
+                errors["target_position_assignment"] = "انتصاب هدف متعلق به حساب دیگری است."
+            if self.operation == self.Operation.CHANGE:
+                target_start = (
+                    self.target_role_assignment.valid_from if self.target_role_assignment_id
+                    else self.target_position_assignment.valid_from if self.target_position_assignment_id
+                    else None
+                )
+                target_end = (
+                    self.target_role_assignment.valid_until if self.target_role_assignment_id
+                    else self.target_position_assignment.valid_until if self.target_position_assignment_id
+                    else None
+                )
+                if self.status == self.Status.PENDING and target_start and self.valid_from <= target_start:
+                    errors["valid_from"] = "تاریخ اثر تغییر باید بعد از شروع انتصاب فعلی باشد."
+                if self.status == self.Status.PENDING and target_end and self.valid_from > target_end:
+                    errors["valid_from"] = "تاریخ اثر تغییر خارج از بازه انتصاب فعلی است."
+            if self.position_id:
+                if not self.person_id:
+                    errors["person"] = "برای انتصاب سمت داخلی، انتخاب شخص از فهرست بیمه‌شدگان الزامی است."
+                if self.role:
+                    errors["role"] = "نقش سمت داخلی از روی سمت سازمانی تعیین می‌شود."
+                if self.company_id or self.insurer_id:
+                    errors["position"] = "سمت داخلی به شرکت یا بیمه‌گر محدود نمی‌شود."
+                if self.position.unit_id != self.organizational_unit_id:
+                    errors["organizational_unit"] = "واحد با واحد تعریف‌شده برای سمت یکسان نیست."
+            else:
+                if self.person_id:
+                    errors["person"] = "برای نقش‌های عملیاتی، حساب کاربری مقصد را انتخاب کنید."
+                if self.role not in {
+                    RoleAssignment.Role.SYSTEM_ADMIN,
+                    RoleAssignment.Role.SUBSIDIARY_REP,
+                    RoleAssignment.Role.INSURER_REP,
+                }:
+                    errors["role"] = "نقش انتخاب‌شده از مسیر پیشنهاد نقش قابل انتصاب نیست."
+                if self.role == RoleAssignment.Role.SUBSIDIARY_REP:
+                    if not self.company_id or self.insurer_id or self.organizational_unit_id:
+                        errors["company"] = "نماینده شرکت فقط با شرکت و رشته مشخص تعریف می‌شود."
+                elif self.role == RoleAssignment.Role.INSURER_REP:
+                    if not self.insurer_id or self.company_id or self.organizational_unit_id:
+                        errors["insurer"] = "نماینده بیمه‌گر فقط با شرکت بیمه‌گر تعریف می‌شود."
+                elif self.role == RoleAssignment.Role.SYSTEM_ADMIN:
+                    if self.company_id or self.insurer_id or self.organizational_unit_id or self.position_id or self.line_code:
+                        errors["role"] = "نقش مدیر سامانه سراسری است و دامنه محدود ندارد."
+        if self.status == self.Status.PENDING:
+            if self.reviewed_by_id or self.reviewed_at or self.applied_role_assignment_id or self.applied_position_assignment_id:
+                errors["status"] = "پیشنهاد در انتظار بررسی نباید اطلاعات اجرا یا بازبینی داشته باشد."
+        else:
+            if not self.reviewed_by_id or not self.reviewed_at:
+                errors["reviewed_by"] = "برای پیشنهاد بررسی‌شده، بازبین و زمان بررسی الزامی است."
+            if self.reviewed_by_id in {self.requested_by_id, self.user_id}:
+                errors["reviewed_by"] = "ثبت‌کننده یا صاحب انتصاب نمی‌تواند پیشنهاد را بررسی کند."
+        if self.status == self.Status.REJECTED:
+            if len((self.review_note or "").strip()) < 5:
+                errors["review_note"] = "برای رد پیشنهاد، ثبت دلیل حداقل پنج نویسه‌ای الزامی است."
+            if self.applied_role_assignment_id or self.applied_position_assignment_id:
+                errors["status"] = "پیشنهاد ردشده نباید هیچ انتصابی ایجاد کرده باشد."
+        if self.status == self.Status.APPROVED:
+            if self.operation == self.Operation.END:
+                if self.target_position_assignment_id and self.applied_position_assignment_id != self.target_position_assignment_id:
+                    errors["applied_position_assignment"] = "سابقه سمت خاتمه‌یافته باید به پیشنهاد متصل باشد."
+                if self.target_role_assignment_id and self.applied_role_assignment_id != self.target_role_assignment_id:
+                    errors["applied_role_assignment"] = "سابقه نقش خاتمه‌یافته باید به پیشنهاد متصل باشد."
+            elif self.position_id and (not self.applied_position_assignment_id or not self.applied_role_assignment_id):
+                errors["applied_position_assignment"] = "اجرای پیشنهاد سمت داخلی باید سابقه سمت و دسترسی متناظر ایجاد کند."
+            elif not self.position_id and not self.applied_role_assignment_id:
+                errors["applied_role_assignment"] = "اجرای پیشنهاد نقش باید سابقه دسترسی ایجاد کند."
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            previous = type(self)._base_manager.get(pk=self.pk)
+            if previous.status != self.Status.PENDING:
+                raise ValidationError("پیشنهاد بررسی‌شده قابل ویرایش نیست.")
+            if self.status == self.Status.PENDING:
+                raise ValidationError("جزئیات پیشنهاد پس از ثبت قابل ویرایش نیست؛ فقط نتیجه بررسی قابل ثبت است.")
+            if self.status not in {self.Status.APPROVED, self.Status.REJECTED}:
+                raise ValidationError("وضعیت پیشنهاد فقط از انتظار بررسی به تأیید یا رد تغییر می‌کند.")
+            immutable_fields = (
+                "user_id", "person_id", "operation", "role", "company_id",
+                "insurer_id", "organizational_unit_id", "position_id",
+                "line_code", "valid_from", "valid_until", "reason",
+                "target_role_assignment_id", "target_position_assignment_id",
+                "requested_by_id", "exception_approved_by_id",
+            )
+            if any(getattr(previous, field) != getattr(self, field) for field in immutable_fields):
+                raise ValidationError("جزئیات پیشنهاد پس از ثبت قابل تغییر نیست؛ پیشنهاد جدید ثبت کنید.")
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("سوابق پیشنهاد انتصاب حذف نمی‌شوند.")
+
+    def __str__(self):
+        return f"{self.get_operation_display()} — {self.user} — {self.get_status_display()}"

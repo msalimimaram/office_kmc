@@ -303,6 +303,11 @@ def _roster_company_from_cell(value, row_number):
         company = code_matches[0]
     else:
         company = matches[0]
+        code_matches = list(Company.objects.filter(code=external_code, is_active=True))
+        if code_matches and code_matches[0].pk != company.pk:
+            raise ValueError(
+                f"ردیف {row_number}: نام شرکت و کد بیمه‌گذار به دو شرکت متفاوت اشاره می‌کنند."
+            )
     return company, company_name, external_code
 
 
@@ -451,7 +456,11 @@ def _preview_insured_roster(user, upload, header_row):
                 if relationship != Person.Relationship.EMPLOYEE and primary_code == member_code:
                     raise ValueError(f"ردیف {row_number}: فرد فرعی نمی‌تواند کد بیمه‌شده اصلی خودش را داشته باشد.")
                 mobile = normalize_mobile(raw["mobile"])
-                has_active_roster = not _roster_text(raw["termination_reason"])
+                termination_reason = _roster_text(raw["termination_reason"])
+                has_active_roster = (
+                    not termination_reason
+                    and coverage_start <= today <= coverage_end
+                )
                 if relationship == Person.Relationship.EMPLOYEE and has_active_roster:
                     if len(mobile) != 11 or not mobile.startswith("09"):
                         raise ValueError(f"ردیف {row_number}: برای بیمه‌شده اصلی دارای پوشش جاری، شماره همراه معتبر الزامی است.")

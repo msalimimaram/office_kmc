@@ -56,7 +56,12 @@
         {% if access.reports %}<a class="sidebar-link" href="{% url 'report_list' %}"><span class="sidebar-icon">▥</span><span>گزارش‌های مدیریتی</span></a>{% endif %}
         {% if access.system_admin %}
         <span class="sidebar-section-label">مدیریت سامانه</span>
-        <a class="sidebar-link" href="{% url 'personnel_assignments' %}"><span class="sidebar-icon">♙</span><span>مدیریت سمت و دسترسی</span></a>
+        <a class="sidebar-link" href="{% url 'personnel_assignments' %}"><span class="sidebar-icon">♙</span><span>پیشنهاد سمت‌های داخلی</span></a>
+        <a class="sidebar-link" href="{% url 'role_appointment_proposals' %}"><span class="sidebar-icon">⚙</span><span>پیشنهاد نقش‌های عملیاتی</span></a>
+        {% endif %}
+        {% if access.global %}
+        <span class="sidebar-section-label">تأیید و نظارت</span>
+        <a class="sidebar-link" href="{% url 'appointment_proposals' %}"><span class="sidebar-icon">✓</span><span>تأیید پیشنهادهای انتصاب</span></a>
         {% endif %}
         <span class="sidebar-section-label">اسناد و ارتباطات</span>
         <a class="sidebar-link" href="{% url 'announcement_list' %}"><span class="sidebar-icon">▧</span><span>اطلاعیه‌ها</span></a>

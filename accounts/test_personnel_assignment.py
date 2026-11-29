@@ -1,11 +1,13 @@
-from datetime import date
+from datetime import date, timedelta
 
 from django.core.exceptions import ValidationError
 from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from accounts.access import has_role
 from accounts.models import (
+    AppointmentProposal,
     OrganizationalPosition,
     OrganizationalUnit,
     PositionAssignment,
@@ -326,13 +328,31 @@ class PersonnelAssignmentViewTests(TestCase):
         self.client = Client()
         self.client.force_login(self.admin)
 
-    def test_system_admin_can_assign_roster_person_to_position_and_get_access(self):
+
+        self.head = User.objects.create_user(
+            username="0000000088",
+            password="Department-Head-Password-2026!",
+            national_id="0000000088",
+            must_change_password=False,
+        )
+        unit = OrganizationalUnit.objects.get(code="insurance-department")
+        head_position = OrganizationalPosition.objects.get(unit=unit, code="department-head")
+        RoleAssignment.objects.create(
+            user=self.head,
+            role=RoleAssignment.Role.DEPARTMENT_HEAD,
+            organizational_unit=unit,
+            position=head_position,
+            valid_from=timezone.localdate(),
+            reason="رئیس اداره بازبین پیشنهادهای آزمون",
+        )
+
+    def test_system_admin_proposes_internal_position_and_department_head_approves_before_access(self):
         unit = OrganizationalUnit.objects.get(code="insurance-department")
         position = OrganizationalPosition.objects.get(unit=unit, code="health-supervisor")
         response = self.client.post(
             reverse("personnel_assignments"),
             {
-                "action": "assign",
+                "action": "propose_assign",
                 "national_id": self.person.national_id,
                 "position": position.pk,
                 "line_code": "health",
@@ -343,19 +363,228 @@ class PersonnelAssignmentViewTests(TestCase):
         )
         self.assertEqual(response.status_code, 302)
         user = User.objects.get(username=self.person.national_id)
-        self.assertEqual(self.person.__class__.objects.get(pk=self.person.pk).user_id, user.pk)
+        proposal = AppointmentProposal.objects.get(
+            user=user, operation=AppointmentProposal.Operation.ASSIGN,
+        )
+        self.assertEqual(proposal.status, AppointmentProposal.Status.PENDING)
+        proposal.reason = "تغییر غیرمجاز پس از ثبت پیشنهاد"
+        with self.assertRaises(ValidationError):
+            proposal.save()
+        proposal.refresh_from_db()
+        self.assertFalse(PositionAssignment.objects.filter(user=user, position=position).exists())
+        self.assertFalse(RoleAssignment.objects.filter(
+            user=user, role=RoleAssignment.Role.INSURANCE_SPECIALIST,
+            position=position,
+        ).exists())
+        self.assertTrue(RoleAssignment.objects.filter(
+            user=user, role=RoleAssignment.Role.INSURED_PERSON,
+        ).exists())
+
+        self.client.force_login(self.head)
+        response = self.client.post(
+            reverse("appointment_proposals"),
+            {"proposal_id": proposal.pk, "decision": "approve", "review_note": ""},
+        )
+        self.assertEqual(response.status_code, 302)
+        proposal.refresh_from_db()
+        self.assertEqual(proposal.status, AppointmentProposal.Status.APPROVED)
+        self.assertEqual(proposal.reviewed_by_id, self.head.pk)
+        user.refresh_from_db()
         self.assertTrue(user.must_change_password)
         self.assertTrue(user.check_password(self.person.mobile))
         self.assertTrue(PositionAssignment.objects.filter(
-            user=user, position=position, is_active=True
+            user=user, position=position, is_active=True, approved_by=self.head,
         ).exists())
         self.assertTrue(RoleAssignment.objects.filter(
-            user=user,
-            role=RoleAssignment.Role.INSURANCE_SPECIALIST,
-            position=position,
-            line_code="health",
-            is_active=True,
+            user=user, role=RoleAssignment.Role.INSURANCE_SPECIALIST,
+            position=position, line_code="health", is_active=True,
+            approved_by=self.head,
         ).exists())
+        with self.assertRaises(ValidationError):
+            proposal.delete()
+
+    def test_system_admin_account_can_keep_insured_representative_and_internal_roles_together(self):
+        admin_person = Person.objects.create(
+            company=self.company,
+            national_id=self.admin.national_id,
+            first_name="مدیر",
+            last_name="سامانه",
+            birth_date=date(1988, 1, 1),
+            mobile=self.admin.mobile,
+            is_insured=True,
+            is_active=True,
+        )
+        provision_insured_person_account(
+            admin_person, company=self.company, actor=self.admin,
+            source_reference="multi-role-appointment-test",
+        )
+        PersonEmployment.objects.create(
+            person=admin_person,
+            company=self.company,
+            personnel_code="ADMIN-EMP",
+            valid_from=timezone.localdate(),
+            status=PersonEmployment.Status.ACTIVE,
+            created_by=self.admin,
+            approved_by=self.admin,
+        )
+        self.client.post(
+            reverse("role_appointment_proposals"),
+            {
+                "operation": RoleAssignment.Role.SUBSIDIARY_REP,
+                "user": self.admin.pk,
+                "company": self.company.pk,
+                "insurer": "",
+                "line_code": "health",
+                "valid_from": timezone.localdate().isoformat(),
+                "valid_until": "",
+                "reason": "نمایندگی شرکت برای آزمون چندنقشی",
+            },
+        )
+        rep_proposal = AppointmentProposal.objects.filter(
+            user=self.admin, role=RoleAssignment.Role.SUBSIDIARY_REP,
+        ).latest("created_at")
+        self.assertEqual(rep_proposal.status, AppointmentProposal.Status.PENDING)
+
+        self.client.force_login(self.head)
+        self.client.post(
+            reverse("appointment_proposals"),
+            {"proposal_id": rep_proposal.pk, "decision": "approve", "review_note": ""},
+        )
+        admin_person.refresh_from_db()
+        self.assertEqual(admin_person.user_id, self.admin.pk)
+        self.assertTrue(RoleAssignment.objects.filter(
+            user=self.admin, role=RoleAssignment.Role.SUBSIDIARY_REP,
+            company=self.company, is_active=True,
+        ).exists())
+
+        self.client.force_login(self.admin)
+        unit = OrganizationalUnit.objects.get(code="insurance-department")
+        position = OrganizationalPosition.objects.get(unit=unit, code="health-supervisor")
+        self.client.post(
+            reverse("personnel_assignments"),
+            {
+                "action": "propose_assign",
+                "national_id": admin_person.national_id,
+                "position": position.pk,
+                "line_code": "health",
+                "valid_from": timezone.localdate().isoformat(),
+                "valid_until": "",
+                "reason": "سمت سرپرست برای حساب چندنقشی مدیر سامانه",
+            },
+        )
+        position_proposal = AppointmentProposal.objects.filter(
+            user=self.admin, position=position,
+        ).latest("created_at")
+        self.client.force_login(self.head)
+        self.client.post(
+            reverse("appointment_proposals"),
+            {"proposal_id": position_proposal.pk, "decision": "approve", "review_note": ""},
+        )
+        self.assertTrue(has_role(self.admin, RoleAssignment.Role.SYSTEM_ADMIN))
+        self.assertTrue(has_role(self.admin, RoleAssignment.Role.INSURED_PERSON))
+        self.assertTrue(has_role(self.admin, RoleAssignment.Role.SUBSIDIARY_REP))
+        self.assertTrue(has_role(self.admin, RoleAssignment.Role.INSURANCE_SPECIALIST))
+
+    def test_position_change_is_pending_until_head_approval_and_keeps_history(self):
+        user = provision_insured_person_account(
+            self.person, company=self.company, actor=self.admin,
+            source_reference="position-change-test",
+        )
+        unit = OrganizationalUnit.objects.get(code="insurance-department")
+        old_position = OrganizationalPosition.objects.get(unit=unit, code="health-specialist")
+        new_position = OrganizationalPosition.objects.get(unit=unit, code="health-supervisor")
+        today = timezone.localdate()
+        PositionAssignment.objects.create(
+            user=user, unit=unit, position=old_position, line_code="health",
+            valid_from=today, reason="سمت قبلی برای آزمون تغییر",
+            granted_by=self.admin, approved_by=self.head,
+        )
+        RoleAssignment.objects.create(
+            user=user, role=RoleAssignment.Role.INSURANCE_SPECIALIST,
+            organizational_unit=unit, position=old_position, line_code="health",
+            valid_from=today, reason="دسترسی قبلی برای آزمون تغییر",
+            granted_by=self.admin, approved_by=self.head,
+        )
+        tomorrow = today + timedelta(days=1)
+        response = self.client.post(
+            reverse("personnel_assignment_change", args=[PositionAssignment.objects.get(user=user, position=old_position).pk]),
+            {
+                "position": new_position.pk,
+                "line_code": "health",
+                "valid_from": tomorrow.isoformat(),
+                "valid_until": "",
+                "reason": "تغییر سمت پس از بررسی ساختار",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        proposal = AppointmentProposal.objects.get(
+            user=user, operation=AppointmentProposal.Operation.CHANGE,
+        )
+        old_position_assignment = PositionAssignment.objects.get(user=user, position=old_position)
+        self.assertTrue(old_position_assignment.is_active)
+        self.assertFalse(PositionAssignment.objects.filter(user=user, position=new_position).exists())
+
+        self.client.force_login(self.head)
+        self.client.post(
+            reverse("appointment_proposals"),
+            {"proposal_id": proposal.pk, "decision": "approve", "review_note": ""},
+        )
+        proposal.refresh_from_db()
+        old_position_assignment.refresh_from_db()
+        self.assertEqual(proposal.status, AppointmentProposal.Status.APPROVED)
+        self.assertEqual(old_position_assignment.valid_until, today)
+        self.assertTrue(old_position_assignment.is_active)
+        self.assertTrue(PositionAssignment.objects.filter(
+            user=user, position=new_position, valid_from=tomorrow, approved_by=self.head,
+        ).exists())
+
+    def test_position_end_is_only_scheduled_after_head_approval(self):
+        user = provision_insured_person_account(
+            self.person, company=self.company, actor=self.admin,
+            source_reference="position-end-test",
+        )
+        unit = OrganizationalUnit.objects.get(code="insurance-department")
+        position = OrganizationalPosition.objects.get(unit=unit, code="health-specialist")
+        today = timezone.localdate()
+        assignment = PositionAssignment.objects.create(
+            user=user, unit=unit, position=position, line_code="health",
+            valid_from=today, reason="سمت برای آزمون خاتمه",
+            granted_by=self.admin, approved_by=self.head,
+        )
+        role = RoleAssignment.objects.create(
+            user=user, role=RoleAssignment.Role.INSURANCE_SPECIALIST,
+            organizational_unit=unit, position=position, line_code="health",
+            valid_from=today, reason="دسترسی برای آزمون خاتمه",
+            granted_by=self.admin, approved_by=self.head,
+        )
+        tomorrow = today + timedelta(days=1)
+        response = self.client.post(
+            reverse("personnel_assignment_end", args=[assignment.pk]),
+            {"effective_date": tomorrow.isoformat(), "reason": "پایان مأموریت سازمانی"},
+        )
+        self.assertEqual(response.status_code, 302)
+        proposal = AppointmentProposal.objects.get(
+            user=user, operation=AppointmentProposal.Operation.END,
+            target_position_assignment=assignment,
+        )
+        assignment.refresh_from_db()
+        role.refresh_from_db()
+        self.assertTrue(assignment.is_active)
+        self.assertIsNone(assignment.valid_until)
+        self.assertTrue(role.is_active)
+        self.client.force_login(self.head)
+        self.client.post(
+            reverse("appointment_proposals"),
+            {"proposal_id": proposal.pk, "decision": "approve", "review_note": ""},
+        )
+        assignment.refresh_from_db()
+        role.refresh_from_db()
+        proposal.refresh_from_db()
+        self.assertEqual(proposal.status, AppointmentProposal.Status.APPROVED)
+        self.assertEqual(assignment.valid_until, today)
+        self.assertTrue(assignment.is_active)
+        self.assertEqual(role.valid_until, today)
+        self.assertTrue(role.is_active)
 
     def test_non_system_admin_cannot_open_personnel_assignment_page(self):
         ordinary = User.objects.create_user(

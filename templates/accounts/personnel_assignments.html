@@ -1,107 +1,85 @@
 {% extends "base.html" %}
-{% block title %}مدیریت سمت و دسترسی افراد{% endblock %}
+{% block title %}مدیریت پیشنهاد سمت و دسترسی{% endblock %}
 {% block content %}
-<div class="page-heading">
-  <div>
-    <p class="eyebrow">مدیریت هویت و انتصاب سازمانی</p>
-    <h1>تخصیص سمت و دسترسی</h1>
-    <p class="muted">ابتدا شخص باید در فهرست بیمه‌شدگان ثبت شده باشد. جست‌وجو فقط با کد ملی انجام می‌شود و نام کاربری از همان کد ملی ساخته می‌شود.</p>
-  </div>
-</div>
-
+<div class="page-heading"><div>
+  <p class="eyebrow">مدیریت هویت و انتصاب سازمانی</p>
+  <h1>پیشنهاد سمت و دسترسی</h1>
+  <p class="muted">مدیر سامانه پیشنهاد انتصاب، تغییر یا خاتمه را ثبت می‌کند. تا تأیید مستقل رئیس اداره بیمه، هیچ دسترسی ناشی از سمت جدید فعال نمی‌شود.</p>
+</div></div>
 <section class="panel">
   <h2>۱. جست‌وجوی شخص در فهرست بیمه‌شدگان</h2>
-  <form method="get">
-    <div class="form-row">
-      <label for="national_id">کد ملی شخص</label>
-      <input id="national_id" name="national_id" value="{{ national_id }}" inputmode="numeric" maxlength="10" required>
-    </div>
-    <button class="btn primary" type="submit">جست‌وجو</button>
-  </form>
+  <form method="get"><div class="form-row">
+    <label for="national_id">کد ملی شخص</label>
+    <input id="national_id" name="national_id" value="{{ national_id }}" inputmode="numeric" maxlength="10" required>
+  </div><button class="btn primary" type="submit">جست‌وجو</button></form>
   {% if search_error %}<p class="error">{{ search_error }}</p>{% endif %}
 </section>
-
 {% if person %}
 <section class="panel">
-  <h2>۲. اطلاعات شخص انتخاب‌شده</h2>
+  <h2>۲. اطلاعات شخص</h2>
   <div class="stats">
-    <article class="stat"><div><span class="muted">نام و نام خانوادگی</span><strong>{{ person.first_name }} {{ person.last_name }}</strong></div></article>
-    <article class="stat"><div><span class="muted">کد ملی / نام کاربری</span><strong>{{ person.national_id }}</strong></div></article>
+    <article class="stat"><div><span class="muted">نام</span><strong>{{ person.first_name }} {{ person.last_name }}</strong></div></article>
+    <article class="stat"><div><span class="muted">کد ملی</span><strong>{{ person.national_id }}</strong></div></article>
     <article class="stat"><div><span class="muted">شرکت</span><strong>{{ person.company.name|default:"از روی سابقه اشتغال" }}</strong></div></article>
-    <article class="stat"><div><span class="muted">وضعیت حساب</span><strong>{% if person.user_id %}حساب متصل است{% else %}حساب هنگام انتصاب ساخته می‌شود{% endif %}</strong></div></article>
+    <article class="stat"><div><span class="muted">حساب</span><strong>{% if person.user_id %}متصل است{% else %}در زمان ثبت پیشنهاد پایه‌سازی می‌شود{% endif %}</strong></div></article>
   </div>
-  {% if person.user_id %}
-    <p class="muted">نام کاربری: {{ person.user.username }} · شماره همراه ثبت‌شده: {{ person.mobile|default:"ثبت نشده" }}</p>
-  {% else %}
-    <p class="notice info">با ثبت اولین انتصاب، حساب با نام کاربری کد ملی و رمز اولیه هش‌شده از شماره همراه همین پرونده ایجاد می‌شود. تغییر رمز در اولین ورود اجباری است.</p>
-  {% endif %}
-  {% if not person.is_active or not person.is_insured or person.relationship != "employee" %}
+  {% if person.user_id %}<p class="muted">نام کاربری: {{ person.user.username }} · همراه ثبت‌شده: {{ person.mobile|default:"ثبت نشده" }}</p>
+  {% else %}<p class="notice info">در صورت نبود حساب، حساب پایه بیمه‌شده با نام کاربری کد ملی و رمز اولیه هش‌شده از شماره همراه ایجاد می‌شود؛ تغییر رمز در نخستین ورود اجباری است. ایجاد حساب پایه به‌معنای اعطای سمت داخلی نیست.</p>{% endif %}
+  {% if not person.is_active or not person.is_insured or person.relationship != "employee" or person.employee_id %}
     <p class="notice warning">این پرونده بیمه‌شده اصلیِ فعال نیست؛ انتصاب سمت داخلی برای آن مجاز نیست.</p>
   {% else %}
-  <h2>۳. ثبت سمت و دسترسی</h2>
-  <p class="muted">سمت رئیس اداره به‌صورت خودکار دسترسی «رئیس اداره بیمه» می‌گیرد. سایر سمت‌های تخصصی، سرپرستی و مسئولیت به دسترسی کارشناس همان رشته متصل می‌شوند.</p>
-  <form method="post">
-    {% csrf_token %}
-    <input type="hidden" name="action" value="assign">
-    <input type="hidden" name="national_id" value="{{ person.national_id }}">
-    <div class="form-row">
-      <label for="id_position">سمت سازمانی</label>
-      {{ form.position }}
-      {% for error in form.position.errors %}<p class="error">{{ error }}</p>{% endfor %}
-    </div>
-    <div class="form-row">
-      <label for="id_line_code">رشته بیمه</label>
-      {{ form.line_code }}
-      {% for error in form.line_code.errors %}<p class="error">{{ error }}</p>{% endfor %}
-    </div>
-    <div class="form-row">
-      <label for="id_valid_from">شروع اعتبار</label>
-      {{ form.valid_from }}
-      {% for error in form.valid_from.errors %}<p class="error">{{ error }}</p>{% endfor %}
-    </div>
-    <div class="form-row">
-      <label for="id_valid_until">پایان اعتبار (اختیاری)</label>
-      {{ form.valid_until }}
-      {% for error in form.valid_until.errors %}<p class="error">{{ error }}</p>{% endfor %}
-    </div>
-    <div class="form-row">
-      <label for="id_reason">دلیل انتصاب</label>
-      {{ form.reason }}
-      {% for error in form.reason.errors %}<p class="error">{{ error }}</p>{% endfor %}
-    </div>
-    {% if form.non_field_errors %}<div class="error-list">{{ form.non_field_errors }}</div>{% endif %}
-    <button class="btn primary" type="submit">ثبت سمت و دسترسی</button>
-  </form>
+    <h2>۳. پیشنهاد انتصاب سمت داخلی</h2>
+    <form method="post">
+      {% csrf_token %}<input type="hidden" name="action" value="propose_assign">
+      <input type="hidden" name="national_id" value="{{ person.national_id }}">
+      <div class="form-row"><label for="id_position">سمت سازمانی</label>{{ form.position }}{% for e in form.position.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>
+      <div class="form-row"><label for="id_line_code">رشته بیمه</label>{{ form.line_code }}{% for e in form.line_code.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>
+      <div class="form-row"><label for="id_valid_from">شروع اعتبار</label>{{ form.valid_from }}{% for e in form.valid_from.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>
+      <div class="form-row"><label for="id_valid_until">پایان اعتبار (اختیاری)</label>{{ form.valid_until }}{% for e in form.valid_until.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>
+      <div class="form-row"><label for="id_reason">دلیل انتصاب</label>{{ form.reason }}{% for e in form.reason.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>
+      {% if form.non_field_errors %}<div class="error-list">{{ form.non_field_errors }}</div>{% endif %}
+      <button class="btn primary" type="submit">ثبت پیشنهاد برای تأیید رئیس اداره</button>
+    </form>
   {% endif %}
 </section>
-
 {% if current_assignments %}
 <section class="panel">
-  <h2>سمت‌های فعال فعلی و برنامه‌ریزی‌شده</h2>
-  <div class="table-wrap">
-    <table>
-      <thead><tr><th>واحد</th><th>سمت</th><th>رشته بیمه</th><th>اعتبار از</th><th>اعتبار تا</th><th>عملیات</th></tr></thead>
-      <tbody>
-      {% for assignment in current_assignments %}
-        <tr>
-          <td>{{ assignment.unit.name }}</td>
-          <td>{{ assignment.position.title }}</td>
-          <td>{{ assignment.line_code|default:"—" }}</td>
-          <td>{{ assignment.valid_from }}</td>
-          <td>{{ assignment.valid_until|default:"بدون پایان" }}</td>
-          <td>
-            <form method="post" action="{% url 'personnel_assignment_end' assignment.pk %}">
-              {% csrf_token %}
-              <input type="hidden" name="national_id" value="{{ person.national_id }}">
-              <button class="btn danger" type="submit">پایان انتصاب</button>
-            </form>
-          </td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </div>
+  <h2>سمت‌های فعلی</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>واحد</th><th>سمت</th><th>رشته</th><th>شروع</th><th>پایان</th><th>درخواست تغییر</th><th>درخواست خاتمه</th></tr></thead>
+    <tbody>{% for assignment in current_assignments %}
+      <tr>
+        <td>{{ assignment.unit.name }}</td><td>{{ assignment.position.title }}</td><td>{{ assignment.line_code|default:"—" }}</td>
+        <td>{{ assignment.valid_from }}</td><td>{{ assignment.valid_until|default:"بدون پایان" }}</td>
+        <td><a class="btn secondary" href="{% url 'personnel_assignment_change' assignment.pk %}">تغییر / تمدید</a></td>
+        <td><form method="post" action="{% url 'personnel_assignment_end' assignment.pk %}">
+          {% csrf_token %}<label>تاریخ اثر</label><input type="date" name="effective_date" min="{{ today|date:'Y-m-d' }}" required>
+          <label>دلیل</label><textarea name="reason" rows="2" minlength="5" required></textarea>
+          <button class="btn danger" type="submit">پیشنهاد خاتمه</button>
+        </form></td>
+      </tr>
+    {% endfor %}</tbody>
+  </table></div>
 </section>
 {% endif %}
+{% if person_proposals %}
+<section class="panel">
+  <h2>تاریخچه پیشنهادهای این شخص</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>زمان</th><th>عملیات</th><th>سمت</th><th>اعتبار از</th><th>وضعیت</th><th>ثبت‌کننده</th><th>بازبین</th><th>یادداشت</th></tr></thead>
+    <tbody>{% for p in person_proposals %}
+      <tr><td>{{ p.created_at }}</td><td>{{ p.get_operation_display }}</td><td>{% if p.position %}{{ p.position.title }}{% elif p.target_position_assignment %}{{ p.target_position_assignment.position.title }}{% else %}—{% endif %}</td>
+      <td>{{ p.valid_from }}</td><td>{{ p.get_status_display }}</td><td>{{ p.requested_by }}</td><td>{{ p.reviewed_by|default:"—" }}</td><td>{{ p.review_note|default:"—" }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+{% endif %}
+<section class="panel">
+  <h2>مدیریت سایر نقش‌های عملیاتی</h2>
+  <a class="btn secondary" href="{% url 'role_appointment_proposals' %}">پیشنهاد نماینده شرکت، نماینده بیمه‌گر یا مدیر سامانه</a>
+</section>
+{% if can_review_appointments %}
+<section class="panel"><h2>بازبینی رئیس اداره</h2><a class="btn primary" href="{% url 'appointment_proposals' %}">صف تأیید پیشنهادهای انتصاب</a></section>
 {% endif %}
 {% endblock %}

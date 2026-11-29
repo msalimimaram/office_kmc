@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}صف تأیید پیشنهادهای انتصاب{% endblock %}
+{% block content %}
+<div class="page-heading"><div><p class="eyebrow">نظارت و حاکمیت سازمانی</p><h1>صف بررسی پیشنهادهای انتصاب</h1>
+<p class="muted">رئیس اداره پیشنهادهای مدیر سامانه را بررسی می‌کند. ثبت‌کننده و صاحب انتصاب مجاز به تأیید یا رد پیشنهاد نیستند.</p></div></div>
+{% if pending_proposals %}
+{% for p in pending_proposals %}
+<section class="panel">
+  <h2>{{ p.get_operation_display }} —
+    {% if p.position %}{{ p.position.title }}{% elif p.target_position_assignment %}{{ p.target_position_assignment.position.title }}{% elif p.target_role_assignment %}{{ p.target_role_assignment.get_role_display }}{% else %}{{ p.get_role_display }}{% endif %}
+  </h2>
+  <div class="stats">
+    <article class="stat"><div><span class="muted">حساب مقصد</span><strong>{{ p.user.get_full_name|default:p.user.username }}</strong></div></article>
+    <article class="stat"><div><span class="muted">نقش / سمت</span><strong>{% if p.position %}{{ p.position.title }}{% elif p.target_position_assignment %}{{ p.target_position_assignment.position.title }}{% elif p.target_role_assignment %}{{ p.target_role_assignment.get_role_display }}{% else %}{{ p.get_role_display }}{% endif %}</strong></div></article>
+    <article class="stat"><div><span class="muted">دامنه</span><strong>{% if p.company %}{{ p.company.name }}{% elif p.insurer %}{{ p.insurer.name }}{% elif p.organizational_unit %}{{ p.organizational_unit.name }}{% else %}سراسری{% endif %}</strong></div></article>
+    <article class="stat"><div><span class="muted">رشته</span><strong>{{ p.line_code|default:"—" }}</strong></div></article>
+  </div>
+  {% if p.target_role_assignment %}<p><strong>انتصاب فعلی:</strong> {{ p.target_role_assignment.get_role_display }} · {{ p.target_role_assignment.company|default:p.target_role_assignment.insurer|default:"سراسری" }}</p>{% endif %}
+  {% if p.target_position_assignment %}<p><strong>سمت فعلی:</strong> {{ p.target_position_assignment.position.title }} · {{ p.target_position_assignment.valid_from }} تا {{ p.target_position_assignment.valid_until|default:"بدون پایان" }}</p>{% endif %}
+  <p><strong>بازه پیشنهادی:</strong> {{ p.valid_from }} تا {{ p.valid_until|default:"بدون پایان" }}</p>
+  <p><strong>دلیل:</strong> {{ p.reason }}</p>
+  <p class="muted">ثبت‌کننده: {{ p.requested_by }} · زمان ثبت: {{ p.created_at }}</p>
+  <form method="post">{% csrf_token %}<input type="hidden" name="proposal_id" value="{{ p.pk }}">
+    <div class="form-row"><label for="note-{{ p.pk }}">یادداشت بازبینی (برای رد الزامی)</label><textarea id="note-{{ p.pk }}" name="review_note" rows="2"></textarea></div>
+    <button class="btn primary" name="decision" value="approve" type="submit">تأیید و اجرای پیشنهاد</button>
+    <button class="btn danger" name="decision" value="reject" type="submit">رد پیشنهاد</button>
+  </form>
+</section>
+{% endfor %}
+{% else %}<section class="panel"><p>پیشنهاد در انتظار بررسی وجود ندارد.</p></section>{% endif %}
+{% endblock %}
