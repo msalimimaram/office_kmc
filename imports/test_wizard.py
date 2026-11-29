@@ -171,6 +171,62 @@ class FlexiblePeopleRosterImportTests(TestCase):
         self.assertEqual(batch.status, ImportBatch.Status.PROCESSED)
         self.assertEqual(batch.preview_data, [])
 
+    def test_reimport_of_existing_employee_never_reactivates_or_overwrites_person(self):
+        from django.core.exceptions import ValidationError
+        from imports.wizard import _process_people_batch
+
+        person = Person.objects.create(
+            company=self.company_a,
+            national_id="0012345688",
+            first_name="نام قبلی",
+            last_name="نام خانوادگی قبلی",
+            birth_date=date(1988, 5, 12),
+            relationship=Person.Relationship.EMPLOYEE,
+            mobile="09120000088",
+            iban="IR000000000000000000000000",
+            is_insured=False,
+            is_active=True,
+        )
+        PersonEmployment.objects.create(
+            person=person,
+            company=self.company_a,
+            valid_from=date(2020, 1, 1),
+            valid_until=date(2024, 12, 29),
+            status=PersonEmployment.Status.TERMINATED,
+            source_reference="prior-import",
+        )
+        batch = ImportBatch.objects.create(
+            batch_number="IMP-EXISTING-EMPLOYEE-01",
+            source_type="people_roster",
+            file=SimpleUploadedFile("empty.xlsx", b"placeholder"),
+            uploaded_by=self.system_admin,
+            status=ImportBatch.Status.VALIDATED,
+            valid_rows=1,
+            preview_data=[{
+                "action": "add_employee",
+                "national_id": person.national_id,
+                "company_id": self.company_a.pk,
+                "company_code": self.company_a.code,
+                "first_name": "نام جدید",
+                "last_name": "نام جدید خانوادگی",
+                "birth_date": date(1990, 1, 1).isoformat(),
+                "personnel_code": "NEW-CODE",
+                "mobile": "09120000099",
+                "iban": "",
+            }],
+        )
+
+        with self.assertRaises(ValidationError):
+            _process_people_batch(batch, self.system_admin)
+
+        person.refresh_from_db()
+        self.assertEqual(person.first_name, "نام قبلی")
+        self.assertEqual(person.last_name, "نام خانوادگی قبلی")
+        self.assertEqual(person.mobile, "09120000088")
+        self.assertFalse(person.is_insured)
+        self.assertEqual(PersonEmployment.objects.filter(person=person).count(), 1)
+        self.assertFalse(User.objects.filter(username=person.national_id).exists())
+
     def test_company_representative_cannot_upload_the_central_people_roster(self):
         row = self._row(company_code="XLS-B", national_id="0012345679")
         self.client.force_login(self.representative)

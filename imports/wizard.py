@@ -827,13 +827,14 @@ def _process_people_batch(batch, reviewer):
         person = Person.objects.filter(national_id=row["national_id"]).first()
         if action == "add_employee":
             if person:
-                if person.relationship != Person.Relationship.EMPLOYEE or person.employee_id:
-                    raise ValidationError("کد ملی کارمند اکنون به فرد تحت تکفل یا شخصی با هویت ناسازگار تعلق دارد.")
-                history = PersonEmployment.objects.filter(person=person)
-                if history.filter(status=PersonEmployment.Status.ACTIVE).exists():
-                    raise ValidationError("برای این کد ملی اشتغال فعال ثبت شده است؛ ورود مجدد مجاز نیست.")
-                if not history.filter(company=company).exists():
-                    raise ValidationError("تغییر شرکت یا انتقال استخدامی باید از مسیر رسمی انجام شود.")
+                # A roster import is not an implicit reactivation or update
+                # mechanism. Existing identities must go through the reviewed,
+                # field-level change workflow so their previous values remain
+                # traceable and no source row silently overwrites live data.
+                raise ValidationError(
+                    "این کد ملی قبلاً در سامانه ثبت شده است؛ ورود مجدد برای این شخص "
+                    "تا زمان ثبت اختلاف‌ها و تأیید صریح تغییرات در مسیر اصلاح اطلاعات مجاز نیست."
+                )
             else:
                 person = Person.objects.create(
                     company=company,
