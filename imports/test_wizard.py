@@ -120,7 +120,7 @@ class FlexiblePeopleRosterImportTests(TestCase):
         row[23] = "نمونه"
         row[22] = "1990-08-04"
         row[21] = "XLS-1001-01"
-        row[20] = "09120000002"
+        row[20] = None
         row[18] = "spouse"
         row[17] = employee_national_id
         row[16] = "XLS-A"
@@ -243,19 +243,17 @@ class FlexiblePeopleRosterImportTests(TestCase):
         self.assertEqual(dependent.employee_id, primary.pk)
         self.assertEqual(dependent.company_id, self.company_a.pk)
         primary_user = User.objects.get(username=primary.national_id)
-        dependent_user = User.objects.get(username=dependent.national_id)
         self.assertTrue(primary_user.check_password(primary.mobile))
-        self.assertTrue(dependent_user.check_password(dependent.mobile))
         self.assertTrue(primary_user.must_change_password)
-        self.assertTrue(dependent_user.must_change_password)
+        self.assertFalse(User.objects.filter(username=dependent.national_id).exists())
         self.assertTrue(RoleAssignment.objects.filter(
             user=primary_user,
             role=RoleAssignment.Role.INSURED_PERSON,
             company=self.company_a,
             is_active=True,
         ).exists())
-        self.assertTrue(RoleAssignment.objects.filter(
-            user=dependent_user,
+        self.assertFalse(RoleAssignment.objects.filter(
+            user__username=dependent.national_id,
             role=RoleAssignment.Role.INSURED_PERSON,
             company=self.company_a,
             is_active=True,

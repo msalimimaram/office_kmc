@@ -252,11 +252,9 @@ def _preview_people(user, mapped_rows):
                     raise ValueError(f"ردیف {row_number}: انتقال یا استخدام مجدد در شرکت دیگر باید از مسیر رسمی بررسی شود.")
 
             elif action == "add_dependent":
+                # Dependents are linked to the primary insured person and do not
+                # receive a separate login account or require a mobile number.
                 mobile = normalize_mobile(raw.get("mobile"))
-                if len(mobile) != 11 or not mobile.startswith("09"):
-                    raise ValueError(
-                        f"ردیف {row_number}: برای ایجاد حساب فرد تحت تکفل، شماره همراه معتبر با قالب 09xxxxxxxxx الزامی است."
-                    )
                 relationship = _text(raw.get("relationship")).lower()
                 allowed_relationships = {
                     Person.Relationship.SPOUSE, Person.Relationship.CHILD,
@@ -897,12 +895,8 @@ def _process_people_batch(batch, reviewer):
                 personnel_code=row["personnel_code"], mobile=row["mobile"], iban=row["iban"],
                 is_insured=True, is_active=True,
             )
-            provision_insured_person_account(
-                person,
-                company=company,
-                actor=reviewer,
-                source_reference=batch.batch_number,
-            )
+            # A dependent is a covered family member, not an independent login
+            # identity. Only the primary insured person receives an account.
 
         elif action == "end_employment":
             if not person or not person.is_active:

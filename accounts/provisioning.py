@@ -30,6 +30,10 @@ def provision_insured_person_account(person, *, company, actor, source_reference
     """
     with transaction.atomic():
         person = Person.objects.select_for_update().select_related("user").get(pk=person.pk)
+        if person.relationship != Person.Relationship.EMPLOYEE or person.employee_id:
+            raise ValidationError(
+                "افراد تحت تکفل حساب کاربری مستقل ندارند؛ از حساب بیمه‌شده اصلی استفاده می‌کنند."
+            )
         national_id = normalize_national_id(person.national_id)
         mobile = normalize_mobile(person.mobile)
 
