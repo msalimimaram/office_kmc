@@ -338,7 +338,9 @@ class RoleAssignmentAdmin(admin.ModelAdmin):
         return self._bootstrap_request(request)
 
     def has_change_permission(self, request, obj=None):
-        return is_system_admin(request)
+        # Operational role changes must pass through AppointmentProposal and
+        # independent Department Head approval. The admin remains read-only.
+        return False
 
     def has_delete_permission(self, request, obj=None):
         return False
@@ -399,21 +401,8 @@ class RoleAssignmentAdmin(admin.ModelAdmin):
                 )
             return
 
-        if not is_system_admin(request):
-            raise PermissionDenied("مدیریت انتصاب‌ها فقط برای مدیر سامانه مجاز است.")
-        before = _role_assignment_snapshot(RoleAssignment.objects.get(pk=obj.pk)) if change else {}
-        if not change and not obj.granted_by_id:
-            obj.granted_by = request.user
-        # Approval is a separate business act; never silently approve by the grantor.
-        super().save_model(request, obj, form, change)
-        record_event(
-            actor=request.user,
-            action="role_assignment_updated" if change else "role_assignment_created",
-            obj=obj,
-            summary="ثبت انتصاب یا تغییر دامنه نقش عملیاتی",
-            before_data=before,
-            after_data=_role_assignment_snapshot(obj),
-            request=request,
+        raise PermissionDenied(
+            "تغییر انتصاب نقش فقط از مسیر پیشنهاد انتصاب و تأیید مستقل رئیس اداره مجاز است."
         )
 
 
@@ -505,16 +494,8 @@ class PositionAssignmentAdmin(admin.ModelAdmin):
         return False
 
     def save_model(self, request, obj, form, change):
-        before = _position_assignment_snapshot(PositionAssignment.objects.get(pk=obj.pk)) if change else {}
-        if not change and not obj.granted_by_id:
-            obj.granted_by = request.user
-        # Do not manufacture an approval record from the grantor's identity.
-        super().save_model(request, obj, form, change)
-        record_event(
-            actor=request.user,
-            action="position_assignment_updated" if change else "position_assignment_created",
-            obj=obj, summary="ثبت انتصاب یا تغییر سمت سازمانی",
-            before_data=before, after_data=_position_assignment_snapshot(obj), request=request,
+        raise PermissionDenied(
+            "تغییر انتصاب سمت فقط از مسیر پیشنهاد انتصاب و تأیید مستقل رئیس اداره مجاز است."
         )
 
 
