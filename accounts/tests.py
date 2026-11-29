@@ -798,6 +798,14 @@ class AdminBusinessRoleBoundaryTests(TestCase):
             username="technical-superuser-only", email="technical-superuser@example.invalid",
             password="StrongPass!2026",
         )
+        # Close the one-time bootstrap window; this test covers an ordinary
+        # technical superuser after the first System Admin designation.
+        RoleAssignment.objects.create(
+            user=user,
+            role=RoleAssignment.Role.SYSTEM_ADMIN,
+            is_active=False,
+            reason="سابقه تاریخی برای بستن مسیر راه‌اندازی اولیه",
+        )
         client = Client()
         client.force_login(user)
         self.assertEqual(client.get("/admin/").status_code, 403)
