@@ -30,7 +30,7 @@ from assets.models import AssetPolicyPeriod, AssetValuation, InsuredAsset, Vehic
 from auditlog.services import record_event
 from claims.models import Claim
 from claims.services import record_imported_payment
-from core.uploads import validate_uploaded_file
+from core.uploads import MAX_EXCEL_UPLOAD_SIZE, validate_uploaded_file
 from insurance.models import Contract, ContractRevision, InsuranceLine, Insurer
 from organizations.models import Company, Person, PersonEmployment, normalize_national_id
 from workflow.models import WorkflowDefinition
@@ -41,8 +41,14 @@ from .models import ImportBatch, InsuredRosterRecord
 from .profiles import PROFILES, get_profile
 
 
-MAX_IMPORT_ROWS = 10000
 MAX_PREVIEW_ROWS = 30
+
+
+def _chunks(values, chunk_size=500):
+    """Yield bounded chunks for database IN queries across SQLite and other backends."""
+    values = list(values)
+    for start in range(0, len(values), chunk_size):
+        yield values[start:start + chunk_size]
 PERSIAN_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 
 
@@ -185,16 +191,12 @@ def _mapped_rows(upload, mapping, header_row):
         if not headings or not any(value not in (None, "") for value in headings):
             raise ValueError("ردیف عنوان ستون‌ها خالی است؛ شماره ردیف سرستون را اصلاح کنید.")
         indexes = {key: _column_index(letter) for key, letter in mapping.items()}
-        count = 0
         for row_number, row in enumerate(
             sheet.iter_rows(min_row=header_row + 1, values_only=True),
             start=header_row + 1,
         ):
             if not any(value not in (None, "") for value in row):
                 continue
-            count += 1
-            if count > MAX_IMPORT_ROWS:
-                raise ValueError(f"حداکثر تعداد ردیف داده در هر فایل {MAX_IMPORT_ROWS:,} است.")
             yield row_number, {
                 key: row[index] if index < len(row) else None
                 for key, index in indexes.items()
@@ -280,7 +282,9 @@ def _roster_identifier(value, *, national=False):
     return raw
 
 
-def _roster_company_from_cell(value, row_number):
+def _roster_company_from_cell(
+    value, row_number, *, companies_by_name=None, companies_by_code=None
+):
     raw = _roster_text(value).replace("ي", "ی").replace("ك", "ک")
     match = re.search(r"کد(?:\s*بیمه.?گذار)?\s*[:：]?\s*([0-9]+)\s*$", raw)
     if not match:
@@ -290,12 +294,20 @@ def _roster_company_from_cell(value, row_number):
     if not company_name:
         raise ValueError(f"ردیف {row_number}: نام شرکت از سلول بیمه‌گذار استخراج نشد.")
     normalized_name = _roster_normalized_text(company_name)
-    matches = [
-        item for item in Company.objects.filter(is_active=True)
-        if _roster_normalized_text(item.name) == normalized_name
-    ]
+
+    if companies_by_name is None or companies_by_code is None:
+        active_companies = list(Company.objects.filter(is_active=True))
+        companies_by_name = {}
+        companies_by_code = {}
+        for active_company in active_companies:
+            companies_by_name.setdefault(
+                _roster_normalized_text(active_company.name), []
+            ).append(active_company)
+            companies_by_code.setdefault(str(active_company.code), []).append(active_company)
+
+    matches = companies_by_name.get(normalized_name, [])
+    code_matches = companies_by_code.get(external_code, [])
     if len(matches) != 1:
-        code_matches = list(Company.objects.filter(code=external_code, is_active=True))
         if len(matches) > 1 or len(code_matches) != 1:
             raise ValueError(
                 f"ردیف {row_number}: شرکت با نام «{company_name}» و کد بیمه‌گذار «{external_code}» "
@@ -306,7 +318,6 @@ def _roster_company_from_cell(value, row_number):
         company = code_matches[0]
     else:
         company = matches[0]
-        code_matches = list(Company.objects.filter(code=external_code, is_active=True))
         if code_matches and code_matches[0].pk != company.pk:
             raise ValueError(
                 f"ردیف {row_number}: نام شرکت و کد بیمه‌گذار به دو شرکت متفاوت اشاره می‌کنند."
@@ -369,7 +380,7 @@ def _person_roster_snapshot(person):
     return result
 
 
-def _roster_changes(person, source):
+def _roster_changes(person, source, *, previous_source_fields=None):
     before = _person_roster_snapshot(person)
     proposed = _insured_roster_person_data(source)
     changes = {}
@@ -377,13 +388,14 @@ def _roster_changes(person, source):
         old_value, new_value = before.get(field), proposed.get(field)
         if old_value != new_value:
             changes[field] = {"old": old_value, "new": new_value}
-    latest = InsuredRosterRecord.objects.filter(
-        person=person, policy_number=source["policy_number"],
-        endorsement_number=source["endorsement_number"],
-    ).order_by("-version").first()
-    previous_source = latest.source_data.get("fields", {}) if latest else {}
+    if previous_source_fields is None:
+        latest = InsuredRosterRecord.objects.filter(
+            person=person, policy_number=source["policy_number"],
+            endorsement_number=source["endorsement_number"],
+        ).order_by("-version").first()
+        previous_source_fields = latest.source_data.get("fields", {}) if latest else {}
     for field in INSURED_ROSTER_SOURCE_ONLY_FIELDS:
-        old_value, new_value = previous_source.get(field), source.get(field)
+        old_value, new_value = previous_source_fields.get(field), source.get(field)
         if old_value != new_value:
             changes[field] = {"old": old_value, "new": new_value}
     return before, changes
@@ -402,6 +414,14 @@ def _preview_insured_roster(user, upload, header_row):
     workbook = load_workbook(upload, read_only=True, data_only=True)
     valid, errors = [], []
     try:
+        active_companies = list(Company.objects.filter(is_active=True))
+        companies_by_id = {company.pk: company for company in active_companies}
+        companies_by_name = {}
+        companies_by_code = {}
+        for company in active_companies:
+            companies_by_name.setdefault(_roster_normalized_text(company.name), []).append(company)
+            companies_by_code.setdefault(str(company.code), []).append(company)
+
         sheet = workbook.active
         headers = next(sheet.iter_rows(min_row=header_row, max_row=header_row, values_only=True), None)
         if not headers:
@@ -434,14 +454,15 @@ def _preview_insured_roster(user, upload, header_row):
         ):
             if not any(value not in (None, "") for value in row):
                 continue
-            if len(parsed) + len(errors) >= 2000:
-                errors.append("حداکثر ۲۰۰۰ ردیف برای هر فایل فهرست بیمه‌شدگان مجاز است؛ ادامه فایل پردازش نشد.")
-                break
             try:
                 cells = list(row)
                 raw = {key: cells[index] if index < len(cells) else None
                        for key, index in INSURED_ROSTER_COLUMNS.items()}
-                company, company_name, policyholder_code = _roster_company_from_cell(raw["policyholder"], row_number)
+                company, company_name, policyholder_code = _roster_company_from_cell(
+                    raw["policyholder"], row_number,
+                    companies_by_name=companies_by_name,
+                    companies_by_code=companies_by_code,
+                )
                 member_code = _roster_identifier(raw["member_code"])
                 primary_code = _roster_identifier(raw["primary_member_code"])
                 national_id = _roster_identifier(raw["national_id"], national=True)
@@ -565,16 +586,51 @@ def _preview_insured_roster(user, upload, header_row):
                 ambiguous_parent_codes.add(key)
             else:
                 parent_map.setdefault(key, national_id)
+        people_by_national_id = {}
+        requested_national_ids = {item["national_id"] for item in parsed}
+        for national_id_chunk in _chunks(requested_national_ids):
+            for person in Person.objects.filter(national_id__in=national_id_chunk):
+                people_by_national_id[person.national_id] = person
+
         for person in Person.objects.filter(
             relationship=Person.Relationship.EMPLOYEE,
             insurance_member_code__gt="",
-        ).values("pk", "company_id", "national_id", "insurance_member_code"):
-            if person["company_id"]:
-                key = (person["company_id"], person["insurance_member_code"])
-                if key in parent_map and parent_map[key] != person["national_id"]:
-                    ambiguous_parent_codes.add(key)
-                else:
-                    parent_map.setdefault(key, person["national_id"])
+            company_id__in=company_ids,
+        ):
+            key = (person.company_id, person.insurance_member_code)
+            if key in parent_map and parent_map[key] != person.national_id:
+                ambiguous_parent_codes.add(key)
+            else:
+                parent_map.setdefault(key, person.national_id)
+            people_by_national_id.setdefault(person.national_id, person)
+
+        missing_parent_ids = set(parent_map.values()) - set(people_by_national_id)
+        for national_id_chunk in _chunks(missing_parent_ids):
+            for person in Person.objects.filter(national_id__in=national_id_chunk):
+                people_by_national_id[person.national_id] = person
+
+        employment_company_ids = {}
+        employment_history_person_ids = set()
+        person_ids = {person.pk for person in people_by_national_id.values()}
+        for person_id_chunk in _chunks(person_ids):
+            for person_id, company_id in PersonEmployment.objects.filter(
+                person_id__in=person_id_chunk
+            ).values_list("person_id", "company_id"):
+                employment_history_person_ids.add(person_id)
+                employment_company_ids.setdefault(person_id, set()).add(company_id)
+
+        latest_source_fields = {}
+        for person_id_chunk in _chunks(person_ids):
+            records = InsuredRosterRecord.objects.filter(
+                person_id__in=person_id_chunk
+            ).only(
+                "person_id", "policy_number", "endorsement_number", "source_data", "version"
+            ).order_by(
+                "person_id", "policy_number", "endorsement_number", "-version"
+            )
+            for record in records:
+                key = (record.person_id, record.policy_number, record.endorsement_number)
+                latest_source_fields.setdefault(key, record.source_data.get("fields", {}))
 
         identity_by_person = {}
         consistent_rows = []
@@ -605,7 +661,9 @@ def _preview_insured_roster(user, upload, header_row):
         for item in parsed:
             row_number = item["source_row"]
             try:
-                company = Company.objects.get(pk=item["company_id"], is_active=True)
+                company = companies_by_id.get(item["company_id"])
+                if not company:
+                    raise Company.DoesNotExist
                 employee_national_id = ""
                 if item["relationship"] != Person.Relationship.EMPLOYEE:
                     parent_key = (company.pk, item["primary_member_code"])
@@ -622,19 +680,30 @@ def _preview_insured_roster(user, upload, header_row):
                         )
                     if employee_national_id == item["national_id"]:
                         raise ValueError(f"ردیف {row_number}: فرد نمی‌تواند سرپرست خودش باشد.")
-                person = Person.objects.filter(national_id=item["national_id"]).first()
+                person = people_by_national_id.get(item["national_id"])
                 if person:
-                    if not _roster_person_company_matches(person, company):
+                    has_employment_history = person.pk in employment_history_person_ids
+                    company_matches = (
+                        company.pk in employment_company_ids.get(person.pk, set())
+                        if has_employment_history else person.company_id == company.pk
+                    )
+                    if not company_matches:
                         raise ValueError(f"ردیف {row_number}: شرکت این کد ملی با شرکت ثبت‌شده در سامانه متفاوت است؛ انتقال خودکار ممنوع است.")
                     if person.relationship != item["relationship"]:
                         raise ValueError(f"ردیف {row_number}: نوع اصلی/تحت‌تکفل با سابقه هویتی سامانه مغایر است.")
                     if item["relationship"] != Person.Relationship.EMPLOYEE:
-                        parent = Person.objects.filter(national_id=employee_national_id).first()
+                        parent = people_by_national_id.get(employee_national_id)
                         if not parent or person.employee_id != parent.pk:
                             raise ValueError(f"ردیف {row_number}: سرپرست ثبت‌شده فرد با کد بیمه‌شده اصلی فایل مغایر است.")
                         if person.user_id:
                             raise ValueError(f"ردیف {row_number}: فرد تحت تکفل دارای حساب مستقل است؛ مغایرت باید جداگانه بررسی شود.")
-                    before, changes = _roster_changes(person, item["source_fields"])
+                    source_key = (
+                        person.pk, item["policy_number"], item["endorsement_number"]
+                    )
+                    before, changes = _roster_changes(
+                        person, item["source_fields"],
+                        previous_source_fields=latest_source_fields.get(source_key, {}),
+                    )
                     item["person_before"], item["changes"] = before, changes
                     item["change_count"] = len(changes)
                     item["is_existing"], item["create_person"] = True, False
@@ -1199,7 +1268,7 @@ def profile_import(request, profile):
     if request.method == "POST" and form.is_valid():
         upload = form.cleaned_data["file"]
         file_error = validate_uploaded_file(
-            upload, max_size=25 * 1024 * 1024, allowed_extensions={".xlsx", ".xlsm"}
+            upload, max_size=MAX_EXCEL_UPLOAD_SIZE, allowed_extensions={".xlsx", ".xlsm"}
         )
         if file_error:
             form.add_error("file", file_error)
