@@ -1204,7 +1204,7 @@ def profile_import(request, profile):
         if file_error:
             form.add_error("file", file_error)
         else:
-            mapping = {"layout": "insurer_roster_A_AH"} if profile == "insured_roster" else form.column_mapping
+            mapping = {"layout": "insurer_roster_A_AI"} if profile == "insured_roster" else form.column_mapping
             try:
                 if profile == "insured_roster":
                     valid_rows, errors = _preview_insured_roster(
@@ -1239,6 +1239,16 @@ def profile_import(request, profile):
                     column_mapping={**mapping, "_header_row": form.cleaned_data["header_row"]},
                 )
                 if profile == "insured_roster":
+                    if batch.status == ImportBatch.Status.VALIDATED:
+                        messages.success(
+                            request,
+                            f"فایل با موفقیت دریافت و پیش‌نمایش آن ذخیره شد؛ {batch.valid_rows} ردیف معتبر است. برای ثبت نهایی، دکمه تأیید را بزنید.",
+                        )
+                    else:
+                        messages.warning(
+                            request,
+                            f"پیش‌نمایش ذخیره شد، اما فایل {batch.invalid_rows} خطا دارد و تا اصلاح همه ردیف‌ها ثبت نهایی نمی‌شود.",
+                        )
                     preview_rows = []
                     for item in valid_rows:
                         display_item = dict(item)
@@ -1252,6 +1262,9 @@ def profile_import(request, profile):
                     preview_rows = valid_rows[:MAX_PREVIEW_ROWS]
             except (ValueError, ValidationError) as exc:
                 form.add_error("file", str(exc))
+                messages.error(request, f"فایل پردازش نشد و هیچ پیش‌نمایشی ذخیره نشد: {exc}")
+    elif request.method == "POST":
+        messages.error(request, "اطلاعات فرم معتبر نیست؛ خطاهای نمایش‌داده‌شده را اصلاح کنید.")
     candidate_batches = ImportBatch.objects.filter(
         status=ImportBatch.Status.VALIDATED,
         source_type=profile,
