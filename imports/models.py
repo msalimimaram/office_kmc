@@ -71,11 +71,11 @@ class InsuredRosterRecord(models.Model):
     coverage_end = models.DateField(null=True, blank=True)
     premium_amount = models.DecimalField(max_digits=16, decimal_places=2, default=0)
     source_data = models.JSONField(default=dict)
-    person_before = models.JSONField(default=dict)
+    person_before = models.JSONField(default=dict, blank=True)
     person_after = models.JSONField(default=dict)
-    changes = models.JSONField(default=dict)
-    approved_fields = models.JSONField(default=list)
-    rejected_fields = models.JSONField(default=list)
+    changes = models.JSONField(default=dict, blank=True)
+    approved_fields = models.JSONField(default=list, blank=True)
+    rejected_fields = models.JSONField(default=list, blank=True)
     imported_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
         related_name="imported_insured_roster_records",
