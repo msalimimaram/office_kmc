@@ -49,6 +49,8 @@ def _chunks(values, chunk_size=500):
     values = list(values)
     for start in range(0, len(values), chunk_size):
         yield values[start:start + chunk_size]
+
+
 PERSIAN_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 
 
@@ -611,7 +613,11 @@ def _preview_insured_roster(user, upload, header_row):
 
         employment_company_ids = {}
         employment_history_person_ids = set()
-        person_ids = {person.pk for person in people_by_national_id.values()}
+        person_ids = {
+            people_by_national_id[national_id].pk
+            for national_id in requested_national_ids
+            if national_id in people_by_national_id
+        }
         for person_id_chunk in _chunks(person_ids):
             for person_id, company_id in PersonEmployment.objects.filter(
                 person_id__in=person_id_chunk
