@@ -1,6 +1,13 @@
 {% extends "base.html" %}
 {% block title %}{{ profile.title }}{% endblock %}
 {% block content %}
+{% if messages %}
+  <section class="panel" aria-live="polite">
+    {% for message in messages %}
+      <p class="notice {% if message.tags == 'error' %}warning{% elif message.tags == 'success' %}success{% else %}info{% endif %}">{{ message }}</p>
+    {% endfor %}
+  </section>
+{% endif %}
 <div class="page-heading">
   <div>
     <p class="eyebrow">پروفایل ورود: {{ profile_code }}</p>
@@ -13,7 +20,7 @@
 <section class="panel">
   <h2>۱. تعیین عملیات و انتخاب فایل</h2>
   {% if insured_roster %}
-    <p>این مسیر برای قالب مستقیم فهرست بیمه‌گر است و ستون‌های A تا AH را می‌خواند. کد ملی هر شخص باید یکتا باشد؛ ارتباط افراد فرعی فقط از طریق ستون «کد بیمه‌شده اصلی» به کد بیمه‌شده فرد اصلی برقرار می‌شود. کد شرکت باید با نام شرکت فعال ثبت‌شده در سامانه تطبیق داشته باشد. فایل، اطلاعات را فقط پیش‌نمایش می‌کند و تا تأیید مدیر سامانه هیچ رکوردی ایجاد یا اصلاح نمی‌شود.</p>
+    <p>این مسیر برای قالب مستقیم فهرست بیمه‌گر است و ستون‌های ثابت A تا AI را می‌خواند. کد ملی هر شخص باید یکتا باشد؛ ارتباط افراد فرعی فقط از طریق ستون «کد بیمه‌شده اصلی» به کد بیمه‌شده فرد اصلی برقرار می‌شود. کد شرکت باید با نام شرکت فعال ثبت‌شده در سامانه تطبیق داشته باشد. فایل، اطلاعات را فقط پیش‌نمایش می‌کند و تا تأیید مدیر سامانه هیچ رکوردی ایجاد یا اصلاح نمی‌شود.</p>
   {% elif profile_code == "people_roster" %}
     <p>برای افزایش تعداد، از <code>add_employee</code> یا <code>add_dependent</code> استفاده کنید. برای کاهش، <code>end_employment</code> را انتخاب کنید؛ سابقه حذف فیزیکی نمی‌شود. اصلاح مشخصات فردی باید از مسیر درخواست اصلاح اطلاعات انجام شود.</p>
   {% elif profile_code == "claims" %}
@@ -47,7 +54,6 @@
     <article class="stat"><div><span class="muted">قابل ثبت</span><strong>{{ batch.valid_rows }}</strong></div></article>
     <article class="stat"><div><span class="muted">دارای خطا</span><strong>{{ batch.invalid_rows }}</strong></div></article>
   </div>
-  <p class="muted">نگاشت ذخیره‌شده: {{ batch.column_mapping }}</p>
   {% if errors %}
     <h3>ردیف‌های نیازمند اصلاح (حداکثر ۱۰۰ پیام)</h3>
     <ul class="error-list">{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>
