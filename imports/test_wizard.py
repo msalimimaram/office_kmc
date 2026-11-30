@@ -1,6 +1,7 @@
 from datetime import date
 from io import BytesIO
 
+from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -612,7 +613,9 @@ class InsurerFormatRosterImportTests(TestCase):
         self.assertTrue(primary_user.must_change_password)
         self.assertEqual(InsuredRosterRecord.objects.filter(batch=batch).count(), 2)
         record = InsuredRosterRecord.objects.get(batch=batch, person=main_person)
-        self.assertEqual(record.source_data["cells"]["AH"], "")
+        # openpyxl reads an empty Excel cell as None; the raw snapshot preserves that blank.
+        self.assertIn("AH", record.source_data["cells"])
+        self.assertIsNone(record.source_data["cells"]["AH"])
         self.assertEqual(record.source_data["fields"]["policy_number"], "DEMO-POLICY-01")
         with self.assertRaises(ValidationError):
             record.delete()
