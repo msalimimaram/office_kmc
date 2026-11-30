@@ -4,6 +4,12 @@ import re
 
 from django import forms
 
+from core.uploads import (
+    MAX_EXCEL_UPLOAD_SIZE,
+    MAX_OFFICE_ARCHIVE_ENTRIES,
+    MAX_OFFICE_UNCOMPRESSED_SIZE,
+)
+
 
 class ClaimImportForm(forms.Form):
     file = forms.FileField(label="فایل اکسل خسارت")
@@ -13,13 +19,16 @@ class ClaimImportForm(forms.Form):
         extension = os.path.splitext(upload.name)[1].lower()
         if extension not in {".xlsx", ".xlsm"}:
             raise forms.ValidationError("فعلاً فقط فایل اکسل xlsx یا xlsm پشتیبانی می‌شود.")
-        if upload.size > 25 * 1024 * 1024:
-            raise forms.ValidationError("حداکثر حجم فایل ۲۵ مگابایت است.")
+        if upload.size > MAX_EXCEL_UPLOAD_SIZE:
+            raise forms.ValidationError("حداکثر حجم فایل Excel برابر ۱۰۰ مگابایت است.")
         try:
             upload.seek(0)
             with ZipFile(upload) as archive:
                 entries = archive.infolist()
-                if len(entries) > 5000 or sum(item.file_size for item in entries) > 150 * 1024 * 1024:
+                if (
+                    len(entries) > MAX_OFFICE_ARCHIVE_ENTRIES
+                    or sum(item.file_size for item in entries) > MAX_OFFICE_UNCOMPRESSED_SIZE
+                ):
                     raise forms.ValidationError("ساختار فایل اکسل بیش از حد بزرگ یا پیچیده است.")
                 names = {item.filename for item in entries}
                 if "[Content_Types].xml" not in names or "xl/workbook.xml" not in names:
@@ -64,13 +73,16 @@ class FlexibleExcelImportForm(forms.Form):
         extension = os.path.splitext(upload.name)[1].lower()
         if extension not in {".xlsx", ".xlsm"}:
             raise forms.ValidationError("فقط فایل Excel با پسوند xlsx یا xlsm مجاز است.")
-        if upload.size > 25 * 1024 * 1024:
-            raise forms.ValidationError("حداکثر حجم فایل ۲۵ مگابایت است.")
+        if upload.size > MAX_EXCEL_UPLOAD_SIZE:
+            raise forms.ValidationError("حداکثر حجم فایل Excel برابر ۱۰۰ مگابایت است.")
         try:
             upload.seek(0)
             with ZipFile(upload) as archive:
                 entries = archive.infolist()
-                if len(entries) > 5000 or sum(item.file_size for item in entries) > 150 * 1024 * 1024:
+                if (
+                    len(entries) > MAX_OFFICE_ARCHIVE_ENTRIES
+                    or sum(item.file_size for item in entries) > MAX_OFFICE_UNCOMPRESSED_SIZE
+                ):
                     raise forms.ValidationError("ساختار فایل بیش از حد بزرگ یا پیچیده است.")
                 names = {item.filename for item in entries}
                 if "[Content_Types].xml" not in names or "xl/workbook.xml" not in names:
