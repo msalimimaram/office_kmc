@@ -573,7 +573,14 @@ class InsurerFormatRosterImportTests(TestCase):
         )
         self.assertEqual(response.status_code, 302)
         batch.refresh_from_db()
-        self.assertEqual(batch.status, ImportBatch.Status.PROCESSED)
+        if batch.status != ImportBatch.Status.PROCESSED:
+            storage = getattr(response.wsgi_request, "_messages", None)
+            messages = [str(message) for message in storage] if storage else []
+            self.fail(
+                "تأیید فهرست بیمه‌شدگان انجام نشد؛ "
+                f"وضعیت دسته: {batch.status}؛ پیام‌های ثبت‌شده: "
+                f"{messages or 'هیچ پیامی در پاسخ ذخیره نشده است.'}"
+            )
 
     def test_real_insurer_layout_links_dependents_by_primary_member_code_and_keeps_source_versions(self):
         primary = self._row()
