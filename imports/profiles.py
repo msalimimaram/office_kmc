@@ -50,7 +50,7 @@ PROFILES = {
             ("last_name", "نام خانوادگی بیمه‌شده", "N", True),
             ("father_name", "نام پدر", "O", False),
             ("relationship", "نسبت با بیمه‌شده", "P", True),
-            ("birth_year", "سال تولد", "Q", True),
+            ("birth_year", "تاریخ تولد (سال شمسی)", "Q", True),
             ("gender", "جنسیت", "R", False),
             ("birth_month", "ماه تولد", "S", True),
             ("birth_day", "روز تولد", "T", True),
