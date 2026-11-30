@@ -692,9 +692,16 @@ class InsurerFormatRosterImportTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(set(response.context["form"].fields), {"file", "header_row"})
 
-        batch = self._upload_rows([self._row(national_id="0012345687")])
+        response = self.client.post(
+            reverse("profile_import", args=["insured_roster"]),
+            {"header_row": "1", "file": self._upload([self._row(national_id="0012345687")])},
+        )
+        self.assertEqual(response.status_code, 200)
+        batch = ImportBatch.objects.get(source_type="insured_roster")
         self.assertEqual(batch.status, ImportBatch.Status.VALIDATED)
         self.assertEqual(batch.column_mapping.get("layout"), "insurer_roster_A_AI")
+        notices = [str(message) for message in response.wsgi_request._messages]
+        self.assertTrue(any("پیش‌نمایش آن ذخیره شد" in notice for notice in notices), notices)
 
     def test_any_invalid_row_blocks_the_entire_insured_roster_batch(self):
         primary = self._row()
