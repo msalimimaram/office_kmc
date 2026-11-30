@@ -214,6 +214,7 @@ INSURED_ROSTER_COLUMNS = {
     "coverage_start": 24, "coverage_end": 25, "card_number": 26, "iban": 27,
     "bank_name": 28, "email": 29, "premium_amount": 30, "insured_type": 31,
     "endorsement_number": 32, "termination_reason": 33,
+    "first_insurer_booklet_reference": 34,
 }
 INSURED_ROSTER_PERSON_FIELDS = (
     "first_name", "last_name", "birth_date", "personnel_code", "mobile", "iban",
@@ -234,11 +235,13 @@ INSURED_ROSTER_FIELD_LABELS = {
     "premium_amount": "حق بیمه", "endorsement_number": "شماره الحاقیه",
     "termination_reason": "علت پایان پوشش", "primary_member_code": "کد بیمه‌شده اصلی",
     "company_name": "نام بیمه‌گذار", "policyholder_code": "کد بیمه‌گذار",
+    "first_insurer_booklet_reference": "دفترچه بیمه‌گر اول به تبع بیمه‌گذار",
 }
 INSURED_ROSTER_SOURCE_ONLY_FIELDS = (
     "policy_issue_date", "organizational_unit", "plan", "coverage_start",
     "coverage_end", "premium_amount", "termination_reason", "primary_member_code",
     "company_name", "policyholder_code", "policy_number", "endorsement_number",
+    "first_insurer_booklet_reference",
 )
 
 
@@ -414,6 +417,15 @@ def _preview_insured_roster(user, upload, header_row):
             actual = _roster_normalized_text(headers[index] if index < len(headers) else "")
             if expected not in actual:
                 raise ValueError(f"ستون {get_column_letter(index + 1)} با قالب مورد انتظار فهرست بیمه‌شدگان مطابقت ندارد.")
+        # The supplied insurer export includes AI. Older A:AH files remain supported,
+        # but a non-empty AI header must identify the expected booklet-reference field.
+        if len(headers) > 34 and _roster_normalized_text(headers[34]):
+            extra_header = _roster_normalized_text(headers[34])
+            if not all(token in extra_header for token in ("دفترچه", "بیمهگر", "تبع", "بیمهگذار")):
+                raise ValueError(
+                    "ستون AI باید «دفترچه بیمه‌گر اول به تبع بیمه‌گذار» باشد؛ "
+                    "ستون اضافی ناشناخته پذیرفته نمی‌شود."
+                )
 
         parsed, primary_codes, member_to_national, national_to_member = [], {}, {}, {}
         seen_coverages, today = set(), timezone.localdate()
@@ -501,6 +513,7 @@ def _preview_insured_roster(user, upload, header_row):
                     "insured_type": _roster_text(raw["insured_type"]),
                     "endorsement_number": _roster_text(raw["endorsement_number"]),
                     "termination_reason": _roster_text(raw["termination_reason"]),
+                    "first_insurer_booklet_reference": _roster_text(raw["first_insurer_booklet_reference"]),
                 }
                 payload = {
                     "headers": [_roster_cell_json(value) for value in headers],
@@ -1459,17 +1472,18 @@ def _process_insured_roster_batch(batch, reviewer, post_data):
             relationship=Person.Relationship.EMPLOYEE,
             is_active=True, is_insured=has_active_roster, **person_data,
         )
-        employment_start = today
-        PersonEmployment.objects.create(
-            person=person, company=company, personnel_code=source["personnel_code"],
-            job_title="بیمه‌شده ثبت‌شده از فهرست بیمه‌گر",
-            valid_from=employment_start,
-            valid_until=None if has_active_roster else today,
-            status=PersonEmployment.Status.ACTIVE if has_active_roster else PersonEmployment.Status.TERMINATED,
-            source_reference=batch.batch_number,
-            created_by=batch.uploaded_by, approved_by=reviewer,
-        )
         if has_active_roster:
+            # Expiry of an insurance policy is not evidence that employment ended.
+            # Only a currently covered primary insured person is provisioned here;
+            # historical coverage rows never create a terminated employment record.
+            PersonEmployment.objects.create(
+                person=person, company=company, personnel_code=source["personnel_code"],
+                job_title="بیمه‌شده ثبت‌شده از فهرست بیمه‌گر",
+                valid_from=today, valid_until=None,
+                status=PersonEmployment.Status.ACTIVE,
+                source_reference=batch.batch_number,
+                created_by=batch.uploaded_by, approved_by=reviewer,
+            )
             provision_insured_person_account(
                 person, company=company, actor=reviewer, source_reference=batch.batch_number,
             )
