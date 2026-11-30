@@ -14,6 +14,9 @@ from PIL import Image, UnidentifiedImageError
 
 
 ALLOWED_EXTENSIONS = {".pdf", ".docx", ".xlsx", ".xlsm", ".png", ".jpg", ".jpeg"}
+MAX_EXCEL_UPLOAD_SIZE = 100 * 1024 * 1024
+MAX_OFFICE_ARCHIVE_ENTRIES = 10_000
+MAX_OFFICE_UNCOMPRESSED_SIZE = 1024 * 1024 * 1024
 
 
 def scan_uploaded_file(upload):
@@ -100,7 +103,10 @@ def validate_uploaded_file(upload, *, max_size, allowed_extensions=ALLOWED_EXTEN
             try:
                 with ZipFile(upload) as archive:
                     entries = archive.infolist()
-                    if len(entries) > 5000 or sum(entry.file_size for entry in entries) > 100 * 1024 * 1024:
+                    if (
+                        len(entries) > MAX_OFFICE_ARCHIVE_ENTRIES
+                        or sum(entry.file_size for entry in entries) > MAX_OFFICE_UNCOMPRESSED_SIZE
+                    ):
                         return "ساختار فایل Office بیش از حد بزرگ یا پیچیده است."
                     names = {entry.filename for entry in entries}
                     if archive.testzip() is not None or "[Content_Types].xml" not in names:
