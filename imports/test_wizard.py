@@ -554,7 +554,17 @@ class InsurerFormatRosterImportTests(TestCase):
             {"header_row": "1", "file": self._upload(rows)},
         )
         self.assertEqual(response.status_code, 200)
-        return ImportBatch.objects.filter(source_type="insured_roster").latest("created_at")
+        batches = ImportBatch.objects.filter(source_type="insured_roster")
+        if not batches.exists():
+            form = response.context.get("form")
+            form_errors = form.errors.as_text() if form else "فرم در context پاسخ موجود نیست."
+            preview_errors = response.context.get("errors", [])
+            self.fail(
+                "پیش‌نمایش فهرست بیمه‌شدگان هیچ ImportBatch ایجاد نکرد. "
+                f"خطاهای فرم: {form_errors or 'ندارد'}؛ "
+                f"خطاهای پیش‌نمایش: {preview_errors or 'ندارد'}"
+            )
+        return batches.latest("created_at")
 
     def _confirm(self, batch, **approved_fields):
         response = self.client.post(
