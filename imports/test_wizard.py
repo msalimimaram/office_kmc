@@ -11,6 +11,7 @@ from assets.models import AssetPolicyPeriod, AssetValuation, InsuredAsset, Vehic
 from insurance.models import Contract, Insurer, InsuranceLine
 from accounts.models import RoleAssignment, User
 from imports.models import ImportBatch, InsuredRosterRecord
+from imports.wizard import _mapped_rows
 from organizations.models import Company, Person, PersonEmployment
 from workflow.models import WorkflowDefinition
 
@@ -70,6 +71,12 @@ class FlexiblePeopleRosterImportTests(TestCase):
             buffer.getvalue(),
             content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
+
+    def test_generic_excel_reader_accepts_more_than_ten_thousand_rows(self):
+        upload = self._workbook_upload([[f"source-{index}"] for index in range(10_001)])
+        rows = list(_mapped_rows(upload, {"action": "A"}, 1))
+        self.assertEqual(len(rows), 10_001)
+        self.assertEqual(rows[-1], (10_002, {"action": "source-10000"}))
 
     def _mapping(self):
         return {
@@ -720,3 +727,13 @@ class InsurerFormatRosterImportTests(TestCase):
         self.assertEqual(batch.invalid_rows, 1)
         self.assertEqual(batch.status, ImportBatch.Status.FAILED)
         self.assertFalse(Person.objects.filter(national_id="0012345678").exists())
+
+    def test_insurer_roster_does_not_stop_after_two_thousand_rows(self):
+        invalid_row = [None] * 34
+        invalid_row[3] = "نام شرکت بدون کد بیمه‌گذار"
+        batch = self._upload_rows([invalid_row for _ in range(2_001)])
+
+        self.assertEqual(batch.total_rows, 2_001)
+        self.assertEqual(batch.valid_rows, 0)
+        self.assertEqual(batch.invalid_rows, 2_001)
+        self.assertNotIn("حداکثر ۲۰۰۰ ردیف", batch.result_report)
