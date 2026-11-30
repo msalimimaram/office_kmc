@@ -687,6 +687,15 @@ class InsurerFormatRosterImportTests(TestCase):
 
 
 
+    def test_fixed_roster_upload_has_no_column_mapping_controls_and_reports_saved_preview(self):
+        response = self.client.get(reverse("profile_import", args=["insured_roster"]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(set(response.context["form"].fields), {"file", "header_row"})
+
+        batch = self._upload_rows([self._row(national_id="0012345687")])
+        self.assertEqual(batch.status, ImportBatch.Status.VALIDATED)
+        self.assertEqual(batch.column_mapping.get("layout"), "insurer_roster_A_AI")
+
     def test_any_invalid_row_blocks_the_entire_insured_roster_batch(self):
         primary = self._row()
         invalid_dependent = self._row(
