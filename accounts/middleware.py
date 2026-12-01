@@ -83,12 +83,15 @@ class RequireAssignedPersonDataCompletionMiddleware:
             # System administrators retain full operational access.
             if not has_role(user, RoleAssignment.Role.SYSTEM_ADMIN):
                 allowed_prefixes = (
-                    "/organizations/data-issues/",
                     "/accounts/logout/",
                     "/accounts/password-change/",
                     "/static/",
                 )
-                if not request.path_info.startswith(allowed_prefixes):
+                is_completion_page = (
+                    request.path_info.startswith("/organizations/data-issues/")
+                    and request.path_info.endswith("/complete/")
+                )
+                if not request.path_info.startswith(allowed_prefixes) and not is_completion_page:
                     issue = PersonDataIssue.objects.filter(
                         assigned_to=user,
                         status=PersonDataIssue.Status.ASSIGNED,
