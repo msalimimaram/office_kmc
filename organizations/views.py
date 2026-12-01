@@ -498,9 +498,7 @@ def person_data_issue_list(request):
     from organizations.models import PersonDataIssue
     from organizations.forms import PersonDataIssueAssignmentForm
 
-    issues = PersonDataIssue.objects.filter(
-        status__in=[PersonDataIssue.Status.OPEN, PersonDataIssue.Status.ASSIGNED]
-    ).select_related(
+    issues = PersonDataIssue.objects.all().select_related(
         "person", "person__company", "person__employee",
         "assigned_to", "assigned_by",
     )
@@ -513,13 +511,22 @@ def person_data_issue_list(request):
             | Q(person__company__name__icontains=query)
         )
     status_filter = request.GET.get("status", "").strip()
-    if status_filter in {PersonDataIssue.Status.OPEN, PersonDataIssue.Status.ASSIGNED}:
+    if status_filter in {
+        PersonDataIssue.Status.OPEN,
+        PersonDataIssue.Status.ASSIGNED,
+        PersonDataIssue.Status.RESOLVED,
+    }:
         issues = issues.filter(status=status_filter)
+    else:
+        issues = issues.filter(
+            status__in=[PersonDataIssue.Status.OPEN, PersonDataIssue.Status.ASSIGNED]
+        )
     page_obj = Paginator(issues.order_by("status", "created_at", "pk"), 40).get_page(
         request.GET.get("page")
     )
     for issue in page_obj.object_list:
-        issue.assignment_form = PersonDataIssueAssignmentForm(issue=issue)
+        if issue.status != PersonDataIssue.Status.RESOLVED:
+            issue.assignment_form = PersonDataIssueAssignmentForm(issue=issue)
     return render(request, "organizations/person_data_issue_list.html", {
         "issues": page_obj.object_list,
         "page_obj": page_obj,
@@ -527,6 +534,7 @@ def person_data_issue_list(request):
         "status_filter": status_filter,
         "open_count": PersonDataIssue.objects.filter(status=PersonDataIssue.Status.OPEN).count(),
         "assigned_count": PersonDataIssue.objects.filter(status=PersonDataIssue.Status.ASSIGNED).count(),
+        "resolved_count": PersonDataIssue.objects.filter(status=PersonDataIssue.Status.RESOLVED).count(),
     })
 
 
