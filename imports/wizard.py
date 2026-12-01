@@ -2015,26 +2015,46 @@ def _process_insured_roster_batch(batch, reviewer, post_data):
 
 
 def _process_claims_batch(batch, reviewer, request):
-    definition = WorkflowDefinition.objects.filter(
-        code="claim_review", is_active=True
-    ).order_by("-version").first()
-    if not definition:
-        raise ValidationError("گردش‌کار فعال claim_review موجود نیست؛ ابتدا seed_operational_workflows را اجرا کنید.")
+    fixed_source_layout = batch.column_mapping.get("layout") == "insurer_claims_A_O"
+    requires_internal_review = any(
+        row.get("requires_internal_review", True) for row in batch.preview_data
+    )
+    definition = None
+    if requires_internal_review:
+        definition = WorkflowDefinition.objects.filter(
+            code="claim_review", is_active=True
+        ).order_by("-version").first()
+        if not definition:
+            raise ValidationError(
+                "گردش‌کار فعال claim_review موجود نیست؛ ابتدا seed_operational_workflows را اجرا کنید."
+            )
 
     for row in batch.preview_data:
-        contract = Contract.objects.select_related("insurer").filter(
-            pk=row["contract_id"],
-            is_active=True,
-            status=Contract.Status.ACTIVE,
-        ).first()
-        if not contract:
-            raise ValidationError("قرارداد پس از پیش‌نمایش غیرفعال یا از چرخه فعال خارج شده است.")
+        contract = None
+        if row.get("contract_id"):
+            contract = Contract.objects.select_related("insurer").filter(
+                pk=row["contract_id"],
+                is_active=True,
+                status=Contract.Status.ACTIVE,
+            ).first()
+            if not contract:
+                raise ValidationError("قرارداد پس از پیش‌نمایش غیرفعال یا از چرخه فعال خارج شده است.")
+
         service_date = date.fromisoformat(row["service_date"])
-        if not (contract.start_date <= service_date <= contract.end_date):
-            raise ValidationError("تاریخ خدمت دیگر در بازه اعتبار قرارداد قرار ندارد.")
         company_id = row["company_snapshot_id"]
-        if not contract.companies.filter(pk=company_id).exists():
-            raise ValidationError("شرکت این خسارت دیگر در محدوده قرارداد قرار ندارد.")
+        if contract:
+            if not (contract.start_date <= service_date <= contract.end_date):
+                raise ValidationError("تاریخ خدمت دیگر در بازه اعتبار قرارداد قرار ندارد.")
+            if not contract.companies.filter(pk=company_id).exists():
+                raise ValidationError("شرکت این خسارت دیگر در محدوده قرارداد قرار ندارد.")
+            line_code = contract.line
+        else:
+            if not fixed_source_layout:
+                raise ValidationError("برای ورود خسارت از قالب عمومی، قرارداد معتبر الزامی است.")
+            line_code = "health"
+            if not Company.objects.filter(pk=company_id, is_active=True).exists():
+                raise ValidationError("شرکت مرتبط با این خسارت پس از پیش‌نمایش غیرفعال شده است.")
+
         person = Person.objects.filter(pk=row["person_id"], is_active=True).first()
         if not person:
             raise ValidationError("شخص این خسارت پس از پیش‌نمایش غیرفعال یا حذف‌پذیر نیست.")
@@ -2054,63 +2074,112 @@ def _process_claims_batch(batch, reviewer, request):
         if current_company_id != company_id:
             raise ValidationError("شرکت شخص در تاریخ خدمت نسبت به زمان پیش‌نمایش تغییر کرده است.")
 
-        insurer_submitter = has_role(
-            batch.uploaded_by, RoleAssignment.Role.INSURER_REP, insurer_id=contract.insurer_id
+        insurer_submitter = bool(
+            contract and has_role(
+                batch.uploaded_by,
+                RoleAssignment.Role.INSURER_REP,
+                insurer_id=contract.insurer_id,
+            )
         )
         specialist_submitter = has_role(
-            batch.uploaded_by, RoleAssignment.Role.INSURANCE_SPECIALIST, line_code=contract.line
+            batch.uploaded_by,
+            RoleAssignment.Role.INSURANCE_SPECIALIST,
+            line_code=line_code,
         )
-        if not (has_global_access(batch.uploaded_by) or insurer_submitter or specialist_submitter):
+        if not (
+            has_global_access(batch.uploaded_by)
+            or insurer_submitter
+            or specialist_submitter
+        ):
             raise PermissionDenied("انتصاب بارگذار برای بیمه‌گر یا رشته این پرونده دیگر معتبر نیست.")
         reviewer_allowed = has_global_access(reviewer) or has_role(
-            reviewer, RoleAssignment.Role.INSURANCE_SPECIALIST, line_code=contract.line
+            reviewer, RoleAssignment.Role.INSURANCE_SPECIALIST, line_code=line_code
         )
         if not reviewer_allowed:
             raise PermissionDenied("تأییدکننده به رشته بیمه‌ای این پرونده دسترسی ندارد.")
 
-        source_number = row["source_claim_number"]
-        if Claim.objects.filter(insurer_id=contract.insurer_id, source_claim_number=source_number).exists():
-            raise ValidationError(f"شماره پرونده منبع {source_number} پس از پیش‌نمایش تکراری شده است.")
+        if fixed_source_layout:
+            source_reference_prefix = row["source_reference"].split("|row=", 1)[0]
+            if Claim.objects.filter(
+                source_reference__startswith=source_reference_prefix + "|"
+            ).exists():
+                raise ValidationError(
+                    f"ردیف {row['source_row']}: این قلم هزینه پس از پیش‌نمایش از منبع دیگری ثبت شده است."
+                )
+        else:
+            source_number = row["source_claim_number"]
+            if contract and Claim.objects.filter(
+                insurer_id=contract.insurer_id,
+                source_claim_number=source_number,
+            ).exists():
+                raise ValidationError(
+                    f"شماره پرونده منبع {source_number} پس از پیش‌نمایش تکراری شده است."
+                )
 
         item = dict(row)
+        source_row_number = item.pop("source_row", item.get("_row"))
         item.pop("_row", None)
         item.pop("national_id", None)
+        item.pop("primary_national_id", None)
+        item.pop("patient_name", None)
+        item.pop("primary_insured_name", None)
+        item.pop("source_organization", None)
+        item.pop("source_status", None)
+        item.pop("source_payment_date", None)
+        item.pop("claim_status", None)
+        item.pop("requires_internal_review", None)
+        item.pop("line_code", None)
+
+        # Keep the originating file and source-row reference available for audit.
+        if fixed_source_layout:
+            item["source_reference"] = (
+                f"{item['source_reference']}|batch={batch.batch_number}"
+            )[:200]
+
         for field in ("service_date", "registered_date", "source_registered_date", "payment_date"):
             if item.get(field):
                 item[field] = date.fromisoformat(item[field])
+        if item.get("imported_at") and isinstance(item["imported_at"], str):
+            item["imported_at"] = datetime.fromisoformat(item["imported_at"])
         if item.get("source_duplicate_reported_at"):
-            item["source_duplicate_reported_at"] = datetime.fromisoformat(item["source_duplicate_reported_at"])
+            item["source_duplicate_reported_at"] = datetime.fromisoformat(
+                item["source_duplicate_reported_at"]
+            )
+
         imported_paid_amount = Decimal(str(item.pop("paid_amount", "0") or "0"))
         imported_payment_date = item.pop("payment_date", None)
         claim = Claim.objects.create(**item)
         if imported_paid_amount > 0:
-            if not claim.insurer_id:
-                raise ValidationError("برای تأیید پرداخت، بیمه‌گر پرونده باید مشخص باشد.")
             record_imported_payment(
                 claim_id=claim.pk,
                 amount=imported_paid_amount,
                 paid_at=imported_payment_date,
                 source_reference=claim.source_reference[:160],
-                source_insurer=claim.insurer,
+                source_insurer=contract.insurer if contract else None,
                 submitted_by=batch.uploaded_by,
                 reviewed_by=reviewer,
-                note="پرداخت اعلام‌شده در فایل Excel؛ صرفاً ثبت سابقه و بدون انتقال وجه.",
+                note=(
+                    "پرداخت اعلام‌شده در فایل ثابت خسارت‌ها؛ صرفاً ثبت سابقه و بدون انتقال وجه."
+                    if fixed_source_layout
+                    else "پرداخت اعلام‌شده در فایل Excel؛ صرفاً ثبت سابقه و بدون انتقال وجه."
+                ),
                 request=request,
             )
 
-        assignee, delegation = resolve_initial_assignee(
-            definition=definition,
-            obj=claim,
-            return_delegation=True,
-        )
-        start_workflow(
-            obj=claim,
-            code="claim_review",
-            actor=reviewer,
-            assignee=delegation.delegate_to if delegation else assignee,
-            delegation=delegation,
-            note=f"خسارت از فایل Excel با شماره عملیات {batch.batch_number} وارد و برای بررسی تخصصی ارجاع شد.",
-        )
+        if row.get("requires_internal_review", True):
+            assignee, delegation = resolve_initial_assignee(
+                definition=definition,
+                obj=claim,
+                return_delegation=True,
+            )
+            start_workflow(
+                obj=claim,
+                code="claim_review",
+                actor=reviewer,
+                assignee=delegation.delegate_to if delegation else assignee,
+                delegation=delegation,
+                note=f"خسارت از فایل Excel با شماره عملیات {batch.batch_number} وارد و برای بررسی تخصصی ارجاع شد.",
+            )
 
 
 def _process_assets_batch(batch, reviewer, request):
