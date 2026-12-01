@@ -861,6 +861,60 @@ def _claims_header_normalized(value):
     return re.sub(r"[/\\|،,؛:_-]+", "", value)
 
 
+def _claim_company_for_service_date(
+    person, primary, service_date, employment_by_person,
+    roster_coverages_by_person, row_number,
+):
+    histories = employment_by_person.get(primary.pk, [])
+    matching = [
+        employment for employment in histories
+        if (
+            employment.valid_from is None or employment.valid_from <= service_date
+        ) and (
+            employment.valid_until is None or employment.valid_until >= service_date
+        )
+    ]
+    if len(matching) > 1:
+        raise ValueError(f"ردیف {row_number}: سوابق اشتغال در تاریخ هزینه هم‌پوشانی دارند.")
+
+    roster_records = roster_coverages_by_person.get(primary.pk, [])
+    covered = [
+        record for record in roster_records
+        if record.coverage_start <= service_date <= record.coverage_end
+    ]
+    covered_company_ids = {record.company_id for record in covered}
+    if len(covered_company_ids) > 1:
+        raise ValueError(
+            f"ردیف {row_number}: در تاریخ هزینه، سوابق فهرست بیمه‌شدگان به بیش از یک شرکت اشاره می‌کنند."
+        )
+
+    if matching:
+        employment = matching[0]
+        if not employment.company.is_active:
+            raise ValueError(f"ردیف {row_number}: شرکت محل اشتغال در تاریخ هزینه غیرفعال است.")
+        if covered_company_ids and covered_company_ids != {employment.company_id}:
+            raise ValueError(
+                f"ردیف {row_number}: سابقه اشتغال و سابقه پوشش بیمه‌ای درباره شرکت با هم مغایرت دارند."
+            )
+        return employment.company_id
+
+    if covered_company_ids:
+        covered_company_id = next(iter(covered_company_ids))
+        if not covered[0].company.is_active:
+            raise ValueError(f"ردیف {row_number}: شرکت ثبت‌شده در سابقه پوشش بیمه‌ای غیرفعال است.")
+        return covered_company_id
+
+    if histories or roster_records:
+        raise ValueError(
+            f"ردیف {row_number}: برای تاریخ هزینه، سابقه اشتغال یا پوشش بیمه‌ای معتبر پیدا نشد."
+        )
+
+    company_id = primary.company_id or person.company_id
+    if not company_id:
+        raise ValueError(f"ردیف {row_number}: شرکت بیمه‌شده اصلی قابل تعیین نیست.")
+    return company_id
+
+
 def _preview_insurer_claims(user, upload, header_row):
     """Preview the fixed 15-column health-claims export supplied by the insurer."""
     if not (
@@ -1020,6 +1074,16 @@ def _preview_insurer_claims(user, upload, header_row):
             ).select_related("company").order_by("person_id", "valid_from", "pk"):
                 employment_by_person.setdefault(employment.person_id, []).append(employment)
 
+        roster_coverages_by_person = {}
+        for id_chunk in _chunks(primary_ids):
+            for coverage in InsuredRosterRecord.objects.filter(
+                person_id__in=id_chunk
+            ).select_related("company").only(
+                "person_id", "company_id", "coverage_start", "coverage_end",
+                "company__is_active",
+            ):
+                roster_coverages_by_person.setdefault(coverage.person_id, []).append(coverage)
+
         seen_fingerprints = set()
         fingerprints = []
         for item in parsed:
@@ -1040,29 +1104,10 @@ def _preview_insurer_claims(user, upload, header_row):
                         f"ردیف {row_number}: کد ملی بیمه‌شده اصلی فایل با ارتباط ثبت‌شده بیمار در سامانه مطابقت ندارد."
                     )
 
-                histories = employment_by_person.get(primary.pk, [])
-                matching = [
-                    item_history for item_history in histories
-                    if (
-                        item_history.valid_from is None
-                        or item_history.valid_from <= item["service_date"]
-                    ) and (
-                        item_history.valid_until is None
-                        or item_history.valid_until >= item["service_date"]
-                    )
-                ]
-                if len(matching) > 1:
-                    raise ValueError(f"ردیف {row_number}: سوابق اشتغال در تاریخ هزینه هم‌پوشانی دارند.")
-                if matching:
-                    company_id = matching[0].company_id
-                    if not matching[0].company.is_active:
-                        raise ValueError(f"ردیف {row_number}: شرکت محل اشتغال در تاریخ هزینه غیرفعال است.")
-                elif histories:
-                    raise ValueError(f"ردیف {row_number}: برای بیمه‌شده اصلی در تاریخ هزینه سابقه اشتغال معتبر پیدا نشد.")
-                else:
-                    company_id = primary.company_id or person.company_id
-                if not company_id:
-                    raise ValueError(f"ردیف {row_number}: شرکت بیمه‌شده اصلی قابل تعیین نیست.")
+                company_id = _claim_company_for_service_date(
+                    person, primary, item["service_date"],
+                    employment_by_person, roster_coverages_by_person, row_number,
+                )
 
                 fingerprint_payload = "|".join(str(value or "") for value in (
                     item["source_claim_number"], item["national_id"],
