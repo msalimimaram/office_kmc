@@ -571,6 +571,15 @@ def person_data_issue_assign(request, pk):
             issue.save(update_fields=[
                 "assigned_to", "assigned_by", "assigned_at", "status", "updated_at",
             ])
+            from accounts.models import UserNotification
+            from django.urls import reverse
+            UserNotification.objects.create(
+                recipient=issue.assigned_to,
+                actor=request.user,
+                title="وظیفه تکمیل اطلاعات بیمه‌شده",
+                body=f"تکمیل فیلد «{issue.get_field_name_display()}» برای {issue.person} به شما ارجاع شده است.",
+                target_url=reverse("person_data_issue_complete", args=[issue.pk]),
+            )
             record_event(
                 actor=request.user,
                 action="person_data_issue_assigned",
