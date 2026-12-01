@@ -8,6 +8,7 @@ from decimal import Decimal, InvalidOperation
 from io import BytesIO
 import secrets
 import re
+import hashlib
 
 import jdatetime
 from django.contrib import messages
@@ -36,7 +37,11 @@ from organizations.models import Company, Person, PersonEmployment, normalize_na
 from workflow.models import WorkflowDefinition
 from workflow.services import resolve_initial_assignee, start_workflow
 
-from .forms import FixedInsuredRosterImportForm, FlexibleExcelImportForm
+from .forms import (
+    FixedInsuredRosterImportForm,
+    FixedInsurerClaimsImportForm,
+    FlexibleExcelImportForm,
+)
 from .models import ImportBatch, InsuredRosterRecord
 from .profiles import PROFILES, get_profile
 
@@ -107,10 +112,12 @@ def _profile_allowed(user, code):
     if code in {"people_roster", "insured_roster"}:
         return has_role(user, RoleAssignment.Role.SYSTEM_ADMIN)
     if code == "claims":
+        # The fixed source workbook identifies the patient and source agency,
+        # but does not identify a contracted insurer. Restrict its import to
+        # global staff or specialists explicitly assigned to health.
         return (
             has_global_access(user)
-            or has_role(user, RoleAssignment.Role.INSURANCE_SPECIALIST)
-            or has_role(user, RoleAssignment.Role.INSURER_REP)
+            or has_role(user, RoleAssignment.Role.INSURANCE_SPECIALIST, line_code="health")
         )
     if code == "contracts":
         return _staff(user)
@@ -128,7 +135,10 @@ def _can_review(user, code):
         specialist_lines = line_codes_for(user, role=RoleAssignment.Role.INSURANCE_SPECIALIST)
         return has_global_access(user) or ("health" in specialist_lines or "*" in specialist_lines)
     if code == "claims":
-        return _staff(user)
+        return (
+            has_global_access(user)
+            or has_role(user, RoleAssignment.Role.INSURANCE_SPECIALIST, line_code="health")
+        )
     if code == "assets":
         return has_global_access(user)
     return False
@@ -140,6 +150,9 @@ def _can_review_batch(user, batch):
         return True
     if batch.source_type != "claims":
         return True
+    if batch.column_mapping.get("layout") == "insurer_claims_A_O":
+        permitted_lines = line_codes_for(user, role=RoleAssignment.Role.INSURANCE_SPECIALIST)
+        return "health" in permitted_lines or "*" in permitted_lines
     permitted_lines = line_codes_for(user, role=RoleAssignment.Role.INSURANCE_SPECIALIST)
     if "*" in permitted_lines:
         return True
@@ -216,13 +229,12 @@ INSURED_ROSTER_COLUMNS = {
     "birth_year": 16, "gender": 17, "birth_month": 18, "birth_day": 19,
     "identity_number": 20, "family_size": 21, "national_id": 22, "place_of_issue": 23,
     "coverage_start": 24, "coverage_end": 25, "card_number": 26, "iban": 27,
-    "bank_name": 28, "email": 29, "premium_amount": 30, "insured_type": 31,
-    "endorsement_number": 32, "termination_reason": 33,
-    "first_insurer_booklet_reference": 34,
+    "bank_name": 28, "premium_amount": 29, "insured_type": 30,
+    "endorsement_number": 31,
 }
 INSURED_ROSTER_PERSON_FIELDS = (
     "first_name", "last_name", "birth_date", "personnel_code", "mobile", "iban",
-    "father_name", "gender", "identity_number", "place_of_issue", "email",
+    "father_name", "gender", "identity_number", "place_of_issue",
     "bank_name", "bank_account_number", "bank_card_number", "insurance_member_code",
     "insurance_computer_code", "family_size",
 )
@@ -230,22 +242,20 @@ INSURED_ROSTER_FIELD_LABELS = {
     "first_name": "نام", "last_name": "نام خانوادگی", "birth_date": "تاریخ تولد",
     "personnel_code": "کد پرسنلی", "mobile": "شماره همراه", "iban": "شماره شبا",
     "father_name": "نام پدر", "gender": "جنسیت", "identity_number": "شماره شناسنامه",
-    "place_of_issue": "محل صدور شناسنامه", "email": "ایمیل", "bank_name": "نام بانک",
+    "place_of_issue": "محل صدور شناسنامه", "bank_name": "نام بانک",
     "bank_account_number": "شماره حساب", "bank_card_number": "شماره کارت",
     "insurance_member_code": "کد بیمه‌شده", "insurance_computer_code": "کد رایانه بیمه‌شده",
     "family_size": "تعداد اعضای خانواده", "policy_number": "شماره بیمه‌نامه",
     "policy_issue_date": "تاریخ صدور بیمه‌نامه", "organizational_unit": "واحد سازمانی",
     "plan": "طرح", "coverage_start": "شروع پوشش", "coverage_end": "پایان پوشش",
     "premium_amount": "حق بیمه", "endorsement_number": "شماره الحاقیه",
-    "termination_reason": "علت پایان پوشش", "primary_member_code": "کد بیمه‌شده اصلی",
+    "primary_member_code": "کد بیمه‌شده اصلی",
     "company_name": "نام بیمه‌گذار", "policyholder_code": "کد بیمه‌گذار",
-    "first_insurer_booklet_reference": "دفترچه بیمه‌گر اول به تبع بیمه‌گذار",
 }
 INSURED_ROSTER_SOURCE_ONLY_FIELDS = (
     "policy_issue_date", "organizational_unit", "plan", "coverage_start",
-    "coverage_end", "premium_amount", "termination_reason", "primary_member_code",
+    "coverage_end", "premium_amount", "primary_member_code",
     "company_name", "policyholder_code", "policy_number", "endorsement_number",
-    "first_insurer_booklet_reference",
 )
 
 
@@ -365,7 +375,7 @@ def _insured_roster_person_data(source):
         "gender": source["gender"], "identity_number": source["identity_number"],
         "place_of_issue": source["place_of_issue"], "email": source["email"],
         "bank_name": source["bank_name"], "bank_account_number": source["bank_account_number"],
-        "bank_card_number": source["card_number"],
+        "bank_card_number": source["card_number"], "email": source.get("email", ""),
         "insurance_member_code": source["member_code"],
         "insurance_computer_code": source["computer_code"], "family_size": source["family_size"],
     }
@@ -433,21 +443,16 @@ def _preview_insured_roster(user, upload, header_row):
             12: "نامبیمهشده", 13: "نامخانوادگیبیمهشده", 15: "نسبت",
             16: "تاریختولد", 18: "ماهتولد", 19: "روزتولد",
             22: "کدملیبیمهشده", 24: "تاریخشروعپوشش",
-            25: "تاریخپایانپوشش", 31: "نوعبیمهشده",
+            25: "تاریخپایانپوشش", 30: "نوعبیمهشده",
         }
         for index, expected in required_headers.items():
             actual = _roster_normalized_text(headers[index] if index < len(headers) else "")
             if expected not in actual:
                 raise ValueError(f"ستون {get_column_letter(index + 1)} با قالب مورد انتظار فهرست بیمه‌شدگان مطابقت ندارد.")
-        # The supplied insurer export includes AI. Older A:AH files remain supported,
-        # but a non-empty AI header must identify the expected booklet-reference field.
-        if len(headers) > 34 and _roster_normalized_text(headers[34]):
-            extra_header = _roster_normalized_text(headers[34])
-            if not all(token in extra_header for token in ("دفترچه", "بیمهگر", "تبع", "بیمهگذار")):
-                raise ValueError(
-                    "ستون AI باید «دفترچه بیمه‌گر اول به تبع بیمه‌گذار» باشد؛ "
-                    "ستون اضافی ناشناخته پذیرفته نمی‌شود."
-                )
+        if any(_roster_normalized_text(value) for value in headers[32:]):
+            raise ValueError(
+                "قالب ثابت فهرست بیمه‌شدگان باید از A تا AF باشد؛ ستون داده اضافی پذیرفته نمی‌شود."
+            )
 
         parsed, primary_codes, member_to_national, national_to_member = [], {}, {}, {}
         seen_coverages, today = set(), timezone.localdate()
@@ -491,11 +496,9 @@ def _preview_insured_roster(user, upload, header_row):
                 if relationship != Person.Relationship.EMPLOYEE and primary_code == member_code:
                     raise ValueError(f"ردیف {row_number}: فرد فرعی نمی‌تواند کد بیمه‌شده اصلی خودش را داشته باشد.")
                 mobile = normalize_mobile(raw["mobile"])
-                termination_reason = _roster_text(raw["termination_reason"])
-                has_active_roster = (
-                    not termination_reason
-                    and coverage_start <= today <= coverage_end
-                )
+                # The actual source file has no employment-termination column.
+                # Coverage expiry alone must never be treated as employment termination.
+                has_active_roster = coverage_start <= today <= coverage_end
                 if relationship == Person.Relationship.EMPLOYEE and has_active_roster:
                     if len(mobile) != 11 or not mobile.startswith("09"):
                         raise ValueError(f"ردیف {row_number}: برای بیمه‌شده اصلی دارای پوشش جاری، شماره همراه معتبر الزامی است.")
@@ -531,16 +534,16 @@ def _preview_insured_roster(user, upload, header_row):
                     "coverage_end": coverage_end.isoformat(),
                     "card_number": _roster_identifier(raw["card_number"]), "iban": iban,
                     "bank_name": _roster_text(raw["bank_name"]),
-                    "email": _roster_text(raw["email"]),
                     "premium_amount": str(premium),
                     "insured_type": _roster_text(raw["insured_type"]),
                     "endorsement_number": _roster_text(raw["endorsement_number"]),
-                    "termination_reason": _roster_text(raw["termination_reason"]),
-                    "first_insurer_booklet_reference": _roster_text(raw["first_insurer_booklet_reference"]),
                 }
                 payload = {
-                    "headers": [_roster_cell_json(value) for value in headers],
-                    "cells": {get_column_letter(i + 1): _roster_cell_json(value) for i, value in enumerate(cells)},
+                    "cells": {
+                        get_column_letter(i + 1): _roster_cell_json(value)
+                        for i, value in enumerate(cells[:32])
+                        if value not in (None, "")
+                    },
                     "fields": source_fields,
                 }
                 coverage_key = (
@@ -1279,7 +1282,11 @@ def profile_import(request, profile):
         if file_error:
             form.add_error("file", file_error)
         else:
-            mapping = {"layout": "insurer_roster_A_AI"} if profile == "insured_roster" else form.column_mapping
+            mapping = (
+                {"layout": "insurer_roster_A_AF"} if profile == "insured_roster"
+                else {"layout": "insurer_claims_A_O"} if profile == "claims"
+                else form.column_mapping
+            )
             try:
                 if profile == "insured_roster":
                     valid_rows, errors = _preview_insured_roster(
