@@ -557,6 +557,9 @@ def person_data_issue_assign(request, pk):
             issue.assigned_by = request.user
             issue.assigned_at = timezone.now()
             issue.status = PersonDataIssue.Status.ASSIGNED
+            from organizations.services import is_current_person_data_issue_assignee
+            if not is_current_person_data_issue_assignee(issue.assigned_to, issue):
+                raise ValidationError("انتصاب مسئول انتخاب‌شده برای شرکت این بیمه‌شده معتبر نیست.")
             issue.save(update_fields=[
                 "assigned_to", "assigned_by", "assigned_at", "status", "updated_at",
             ])
