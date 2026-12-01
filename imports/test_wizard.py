@@ -753,6 +753,42 @@ class InsurerFormatRosterImportTests(TestCase):
             jdatetime.date(1405, 6, 31).togregorian(),
         )
 
+    def test_import_center_shows_only_the_two_primary_insurance_imports(self):
+        response = self.client.get(reverse("import_center"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [item["code"] for item in response.context["primary_profiles"]],
+            ["insured_roster", "claims"],
+        )
+        self.assertContains(response, "فهرست بیمه‌شدگان و پوشش‌های بیمه‌نامه")
+        self.assertContains(response, "فهرست خسارت‌های بیمه‌شدگان")
+        self.assertNotContains(response, "سایر مسیرهای تخصصی ورود اطلاعات")
+
+    def test_claims_with_missing_expense_type_keep_other_valid_rows_previewable(self):
+        primary, _ = self._create_claim_people()
+        valid_row = self._claims_row(
+            patient_id=primary.national_id,
+            primary_id=primary.national_id,
+            service_type="انواع ویزیت",
+            source_status="در دست پرداخت",
+            payment_date="",
+        )
+        missing_type = self._claims_row(
+            patient_id=primary.national_id,
+            primary_id=primary.national_id,
+            service_type="",
+            source_status="در دست پرداخت",
+            payment_date="",
+        )
+        batch, response = self._upload_claims_rows([valid_row, missing_type])
+        self.assertEqual(batch.status, ImportBatch.Status.VALIDATED)
+        self.assertEqual(batch.total_rows, 2)
+        self.assertEqual(batch.valid_rows, 1)
+        self.assertEqual(batch.invalid_rows, 1)
+        self.assertIn("گروه هزینه", batch.result_report)
+        notices = [str(message) for message in response.wsgi_request._messages]
+        self.assertTrue(any("1 قلم هزینه معتبر" in notice for notice in notices), notices)
+
     def _claims_headers(self):
         return [
             "ردیف", "شماره پرونده ", "کد ملی بیمار", "نام بیمار",
