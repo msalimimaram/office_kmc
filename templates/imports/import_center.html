@@ -24,21 +24,5 @@
   </div>
 {% endif %}
 
-{% if other_profiles %}
-<section class="panel">
-  <h2>سایر مسیرهای تخصصی ورود اطلاعات</h2>
-  <p class="muted">این مسیرها برای عملیات جداگانه مانند ثبت تغییرات منابع انسانی، دارایی‌ها یا پیش‌نویس قراردادها هستند و جایگزین دو فایل اصلی بالا نیستند.</p>
-  <div class="grid cards-grid">
-    {% for item in other_profiles %}
-    <article class="response-box">
-      <p class="eyebrow">{{ item.audience }}</p>
-      <h3>{{ item.title }}</h3>
-      <p>{{ item.description }}</p>
-      <p><a href="{% url 'import_sample' item.code %}">نمونه و راهنما</a> · <a href="{% url 'import_template' item.code %}">قالب Excel</a></p>
-      <p><a class="btn secondary" href="{% url 'profile_import' item.code %}">ورود به مسیر تخصصی</a></p>
-    </article>
-    {% endfor %}
-  </div>
-</section>
-{% endif %}
+<p class="muted">برای ورود اطلاعات، ابتدا فهرست بیمه‌شدگان را بارگذاری و پس از تأیید نهایی ثبت کن؛ سپس فایل خسارت‌ها را بارگذاری کن. سایر ابزارهای ورود اطلاعات در بخش‌های تخصصی سامانه قرار دارند.</p>
 {% endblock %}
