@@ -7,6 +7,7 @@ from django.db.models import Prefetch, Q
 from django.core.paginator import Paginator
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from accounts.access import company_ids_for, has_global_access, has_role, line_codes_for
 from accounts.models import RoleAssignment
@@ -590,6 +591,9 @@ def person_data_issue_complete(request, pk):
         assigned_to=request.user,
         status=PersonDataIssue.Status.ASSIGNED,
     )
+    from organizations.services import is_current_person_data_issue_assignee
+    if not is_current_person_data_issue_assignee(request.user, issue):
+        raise PermissionDenied("انتصاب فعال شما برای رسیدگی به این نقص معتبر نیست؛ مدیر سامانه باید آن را دوباره ارجاع دهد.")
     form = PersonDataIssueCompletionForm(request.POST or None, issue=issue)
     if request.method == "POST" and form.is_valid():
         try:
