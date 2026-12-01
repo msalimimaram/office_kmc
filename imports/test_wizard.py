@@ -12,7 +12,7 @@ from claims.models import Claim, ClaimPayment
 from insurance.models import Contract, Insurer, InsuranceLine
 from accounts.models import RoleAssignment, User
 from imports.models import ImportBatch, InsuredRosterRecord
-from imports.wizard import _mapped_rows
+from imports.wizard import _mapped_rows, _parse_date
 from organizations.models import Company, Person, PersonEmployment
 from workflow.models import WorkflowDefinition
 
@@ -741,9 +741,21 @@ class InsurerFormatRosterImportTests(TestCase):
         self.assertEqual(batch.invalid_rows, 2_001)
         self.assertNotIn("حداکثر ۲۰۰۰ ردیف", batch.result_report)
 
+    def test_jalali_dates_with_day_31_are_parsed_before_gregorian_dates(self):
+        import jdatetime
+
+        self.assertEqual(
+            _parse_date("1405/04/31", 152, "service_date"),
+            jdatetime.date(1405, 4, 31).togregorian(),
+        )
+        self.assertEqual(
+            _parse_date("1405/06/31", 579, "registered_date"),
+            jdatetime.date(1405, 6, 31).togregorian(),
+        )
+
     def _claims_headers(self):
         return [
-            "ردیف", "شماره پرونده", "کد ملی بیمار", "نام بیمار",
+            "ردیف", "شماره پرونده ", "کد ملی بیمار", "نام بیمار",
             "نام بیمه شده اصلی", "کد ملی بیمه شده اصلی", "گروه هزینه",
             "تاریخ ثبت هزینه", "تاریخ هزینه", "نام بیمه گذار/ مرکز درمانی",
             "تاریخ پرداخت", "مبلغ اظهار شده", "مبلغ تائید شده",
@@ -760,7 +772,7 @@ class InsurerFormatRosterImportTests(TestCase):
         return [
             1, claim_number, patient_id, "نام بیمار نمونه",
             "نام بیمه‌شده اصلی نمونه", primary_id, service_type,
-            "1405/05/16", "1405/04/29", source_org, payment_date,
+            "1405/06/31", "1405/04/31", source_org, payment_date,
             requested, assessed, payable, source_status,
         ]
 
