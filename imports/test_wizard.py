@@ -560,7 +560,7 @@ class InsurerFormatRosterImportTests(TestCase):
     def _upload_rows(self, rows):
         response = self.client.post(
             reverse("profile_import", args=["insured_roster"]),
-            {"header_row": "1", "file": self._upload(rows)},
+            {"file": self._upload(rows)},
         )
         self.assertEqual(response.status_code, 200)
         batches = ImportBatch.objects.filter(source_type="insured_roster")
@@ -698,11 +698,11 @@ class InsurerFormatRosterImportTests(TestCase):
     def test_fixed_roster_upload_has_no_column_mapping_controls_and_reports_saved_preview(self):
         response = self.client.get(reverse("profile_import", args=["insured_roster"]))
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(set(response.context["form"].fields), {"file", "header_row"})
+        self.assertEqual(set(response.context["form"].fields), {"file"})
 
         response = self.client.post(
             reverse("profile_import", args=["insured_roster"]),
-            {"header_row": "1", "file": self._upload([self._row(national_id="0012345687")])},
+            {"file": self._upload([self._row(national_id="0012345687")])},
         )
         self.assertEqual(response.status_code, 200)
         batch = ImportBatch.objects.get(source_type="insured_roster")
@@ -781,7 +781,7 @@ class InsurerFormatRosterImportTests(TestCase):
     def _upload_claims_rows(self, rows):
         response = self.client.post(
             reverse("profile_import", args=["claims"]),
-            {"header_row": "1", "file": self._claims_upload(rows)},
+            {"file": self._claims_upload(rows)},
         )
         self.assertEqual(response.status_code, 200)
         batches = ImportBatch.objects.filter(source_type="claims")
@@ -819,7 +819,7 @@ class InsurerFormatRosterImportTests(TestCase):
         primary, dependent = self._create_claim_people()
         response = self.client.get(reverse("profile_import", args=["claims"]))
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(set(response.context["form"].fields), {"file", "header_row"})
+        self.assertEqual(set(response.context["form"].fields), {"file"})
 
         rows = [
             self._claims_row(
