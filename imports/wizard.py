@@ -308,8 +308,16 @@ def _roster_identifier(value, *, national=False):
     return raw
 
 
+def _roster_internal_company_code(external_code):
+    # Company.code is an internal identifier; never reuse the insurer's
+    # policyholder code in that field.
+    digest = hashlib.sha256(external_code.encode("utf-8")).hexdigest()[:18].upper()
+    return f"INS-{digest}"
+
+
 def _roster_company_from_cell(
-    value, row_number, *, companies_by_name=None, companies_by_code=None
+    value, row_number, *, companies_by_name=None,
+    companies_by_policyholder_code=None, companies_by_id=None,
 ):
     raw = _roster_text(value).replace("ي", "ی").replace("ك", "ک")
     match = re.search(r"کد(?:\s*بیمه.?گذار)?\s*[:：]?\s*([0-9]+)\s*$", raw)
@@ -321,33 +329,60 @@ def _roster_company_from_cell(
         raise ValueError(f"ردیف {row_number}: نام شرکت از سلول بیمه‌گذار استخراج نشد.")
     normalized_name = _roster_normalized_text(company_name)
 
-    if companies_by_name is None or companies_by_code is None:
-        active_companies = list(Company.objects.filter(is_active=True))
+    if companies_by_name is None:
         companies_by_name = {}
-        companies_by_code = {}
-        for active_company in active_companies:
-            companies_by_name.setdefault(
-                _roster_normalized_text(active_company.name), []
-            ).append(active_company)
-            companies_by_code.setdefault(str(active_company.code), []).append(active_company)
+    if companies_by_policyholder_code is None:
+        companies_by_policyholder_code = {}
+    if companies_by_id is None:
+        companies_by_id = {}
+    if not companies_by_name and not companies_by_policyholder_code:
+        for existing in Company.objects.all():
+            companies_by_name.setdefault(_roster_normalized_text(existing.name), []).append(existing)
+            if existing.policyholder_code:
+                companies_by_policyholder_code.setdefault(existing.policyholder_code, []).append(existing)
+            companies_by_id[existing.pk] = existing
 
-    matches = companies_by_name.get(normalized_name, [])
-    code_matches = companies_by_code.get(external_code, [])
-    if len(matches) != 1:
-        if len(matches) > 1 or len(code_matches) != 1:
-            raise ValueError(
-                f"ردیف {row_number}: شرکت با نام «{company_name}» و کد بیمه‌گذار «{external_code}» "
-                "به‌صورت یکتا در فهرست شرکت‌های فعال پیدا نشد."
-            )
-        if _roster_normalized_text(code_matches[0].name) != normalized_name:
-            raise ValueError(f"ردیف {row_number}: نام شرکت و کد شناسایی‌شده به دو شرکت متفاوت اشاره می‌کنند.")
+    name_matches = companies_by_name.get(normalized_name, [])
+    code_matches = companies_by_policyholder_code.get(external_code, [])
+    if len(code_matches) > 1 or len(name_matches) > 1:
+        raise ValueError(
+            f"ردیف {row_number}: شرکت با نام «{company_name}» و کد بیمه‌گذار «{external_code}» یکتا نیست."
+        )
+
+    if code_matches:
         company = code_matches[0]
-    else:
-        company = matches[0]
-        if code_matches and code_matches[0].pk != company.pk:
+        if _roster_normalized_text(company.name) != normalized_name:
             raise ValueError(
-                f"ردیف {row_number}: نام شرکت و کد بیمه‌گذار به دو شرکت متفاوت اشاره می‌کنند."
+                f"ردیف {row_number}: کد بیمه‌گذار «{external_code}» قبلاً به شرکت دیگری متصل شده است."
             )
+        if not company.is_active and not company.is_import_pending:
+            raise ValueError(f"ردیف {row_number}: شرکت «{company_name}» غیرفعال است.")
+    elif name_matches:
+        company = name_matches[0]
+        if company.policyholder_code and company.policyholder_code != external_code:
+            raise ValueError(
+                f"ردیف {row_number}: شرکت «{company_name}» قبلاً با کد بیمه‌گذار دیگری ثبت شده است."
+            )
+        if not company.is_active and not company.is_import_pending:
+            raise ValueError(f"ردیف {row_number}: شرکت «{company_name}» غیرفعال است.")
+    else:
+        internal_code = _roster_internal_company_code(external_code)
+        collision = Company.objects.filter(code=internal_code).first()
+        if collision and collision.policyholder_code != external_code:
+            raise ValueError(
+                f"ردیف {row_number}: تولید کد داخلی یکتا برای شرکت «{company_name}» ممکن نشد؛ بررسی مدیر سامانه لازم است."
+            )
+        company = Company.objects.create(
+            code=internal_code,
+            policyholder_code=external_code,
+            name=company_name[:200],
+            is_active=False,
+            is_import_pending=True,
+        )
+        companies_by_name.setdefault(normalized_name, []).append(company)
+        companies_by_policyholder_code.setdefault(external_code, []).append(company)
+        companies_by_id[company.pk] = company
+
     return company, company_name, external_code
 
 
@@ -440,13 +475,16 @@ def _preview_insured_roster(user, upload, header_row):
     workbook = load_workbook(upload, read_only=True, data_only=True)
     valid, errors = [], []
     try:
-        active_companies = list(Company.objects.filter(is_active=True))
-        companies_by_id = {company.pk: company for company in active_companies}
+        known_companies = list(Company.objects.all())
+        companies_by_id = {company.pk: company for company in known_companies}
         companies_by_name = {}
-        companies_by_code = {}
-        for company in active_companies:
+        companies_by_policyholder_code = {}
+        for company in known_companies:
             companies_by_name.setdefault(_roster_normalized_text(company.name), []).append(company)
-            companies_by_code.setdefault(str(company.code), []).append(company)
+            if company.policyholder_code:
+                companies_by_policyholder_code.setdefault(
+                    company.policyholder_code, []
+                ).append(company)
 
         sheet = workbook.active
         headers = next(sheet.iter_rows(min_row=header_row, max_row=header_row, values_only=True), None)
@@ -486,7 +524,8 @@ def _preview_insured_roster(user, upload, header_row):
                 company, company_name, policyholder_code = _roster_company_from_cell(
                     raw["policyholder"], row_number,
                     companies_by_name=companies_by_name,
-                    companies_by_code=companies_by_code,
+                    companies_by_policyholder_code=companies_by_policyholder_code,
+                    companies_by_id=companies_by_id,
                 )
                 member_code = _roster_identifier(raw["member_code"])
                 primary_code = _roster_identifier(raw["primary_member_code"])
@@ -586,6 +625,9 @@ def _preview_insured_roster(user, upload, header_row):
                     "source_file_row": _roster_text(raw["row_number"]),
                     "company_id": company.pk,
                     "company_code": company.code, "company_name": company.name,
+                    "source_company_name": company_name,
+                    "policyholder_code": policyholder_code,
+                    "company_is_import_pending": company.is_import_pending,
                     "national_id": national_id, "member_code": member_code,
                     "primary_member_code": primary_code, "relationship": relationship,
                     "birth_date": birth_date.isoformat(),
@@ -1954,6 +1996,65 @@ def _process_insured_roster_batch(batch, reviewer, post_data):
     rows = batch.preview_data
     if not isinstance(rows, list) or not rows:
         raise ValidationError("فهرست ردیف‌های آماده ثبت خالی یا نامعتبر است.")
+
+    # Company master records parsed from the insurer workbook are staged as
+    # inactive. Activate them only when the complete roster batch is approved.
+    company_snapshots = {}
+    for row in rows:
+        company_snapshots.setdefault(
+            row["company_id"],
+            (row["company_code"], row.get("source_company_name", row.get("company_name", "")),
+             row.get("policyholder_code", "")),
+        )
+    for company_id, (internal_code, source_name, external_code) in company_snapshots.items():
+        company = Company.objects.select_for_update().filter(pk=company_id).first()
+        if (
+            not company
+            or company.code != internal_code
+            or _roster_normalized_text(company.name) != _roster_normalized_text(source_name)
+        ):
+            raise ValidationError("اطلاعات شرکت پس از پیش‌نمایش تغییر کرده است؛ فایل را دوباره بارگذاری کنید.")
+        if company.policyholder_code not in (None, "", external_code):
+            raise ValidationError("کد بیمه‌گذار شرکت پس از پیش‌نمایش به مقدار دیگری تغییر کرده است.")
+        if external_code and Company.objects.exclude(pk=company.pk).filter(
+            policyholder_code=external_code
+        ).exists():
+            raise ValidationError("کد بیمه‌گذار این فایل قبلاً به شرکت دیگری اختصاص یافته است.")
+        if company.is_import_pending:
+            company.policyholder_code = external_code
+            company.is_active = True
+            company.is_import_pending = False
+            company.save(update_fields=[
+                "policyholder_code", "is_active", "is_import_pending",
+            ])
+            record_event(
+                actor=reviewer, action="company_created_from_insured_roster",
+                obj=company,
+                summary="ایجاد و فعال‌سازی شرکت از فهرست بیمه‌گر پس از تأیید فهرست بیمه‌شدگان",
+                after_data={
+                    "company_code": company.code,
+                    "company_name": company.name,
+                    "policyholder_code": company.policyholder_code,
+                },
+                metadata={"batch_number": batch.batch_number},
+            )
+        else:
+            if not company.is_active:
+                raise ValidationError("شرکت مرتبط پس از پیش‌نمایش غیرفعال شده است.")
+            if not company.policyholder_code:
+                company.policyholder_code = external_code
+                company.save(update_fields=["policyholder_code"])
+                record_event(
+                    actor=reviewer, action="company_policyholder_code_assigned",
+                    obj=company,
+                    summary="اتصال کد بیمه‌گذار منبع به شرکت موجود پس از تأیید فهرست",
+                    after_data={
+                        "company_code": company.code,
+                        "company_name": company.name,
+                        "policyholder_code": company.policyholder_code,
+                    },
+                    metadata={"batch_number": batch.batch_number},
+                )
 
     primary_rows = [
         row for row in rows
