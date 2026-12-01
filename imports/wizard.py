@@ -373,7 +373,7 @@ def _insured_roster_person_data(source):
         "birth_date": source["birth_date"], "personnel_code": source["personnel_code"],
         "mobile": source["mobile"], "iban": source["iban"], "father_name": source["father_name"],
         "gender": source["gender"], "identity_number": source["identity_number"],
-        "place_of_issue": source["place_of_issue"], "email": source["email"],
+        "place_of_issue": source["place_of_issue"],
         "bank_name": source["bank_name"], "bank_account_number": source["bank_account_number"],
         "bank_card_number": source["card_number"], "email": source.get("email", ""),
         "insurance_member_code": source["member_code"],
