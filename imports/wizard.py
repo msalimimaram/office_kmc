@@ -1099,14 +1099,22 @@ def _preview_insurer_claims(user, upload, header_row):
                     "source_duplicate_note": "",
                     "source_duplicate_reported_at": None,
                     "source_duplicate_reported_by_id": None,
-                    "registered_date_value": item["registered_date"].isoformat(),
-                    "service_date_value": item["service_date"].isoformat(),
-                    "payment_date_value": item["payment_date"].isoformat() if item["payment_date"] else None,
-                    "requested_amount_value": str(item["requested_amount"]),
-                    "assessed_amount_value": str(item["assessed_amount"]),
-                    "payable_amount_value": str(item["payable_amount"]),
-                    "paid_amount_value": str(item["paid_amount"]),
-                    "claim_status_value": item["claim_status"],
+                    "registered_date": item["registered_date"].isoformat(),
+                    "service_date": item["service_date"].isoformat(),
+                    "source_registered_date": None,
+                    "source_payment_date": (
+                        item["source_payment_date"].isoformat()
+                        if item["source_payment_date"] else None
+                    ),
+                    "payment_date": (
+                        item["payment_date"].isoformat() if item["payment_date"] else None
+                    ),
+                    "requested_amount": str(item["requested_amount"]),
+                    "assessed_amount": str(item["assessed_amount"]),
+                    "payable_amount": str(item["payable_amount"]),
+                    "paid_amount": str(item["paid_amount"]),
+                    "status": item["claim_status"],
+                    "imported_at": timezone.now().isoformat(),
                     "requires_internal_review": False,
                     "line_code": "health",
                 })
@@ -1114,17 +1122,22 @@ def _preview_insurer_claims(user, upload, header_row):
             except (ValueError, ValidationError) as exc:
                 errors.append(str(exc))
 
-        existing_references = set()
+        existing_reference_prefixes = set()
         for reference_chunk in _chunks(fingerprints):
-            existing_references.update(
-                Claim.objects.filter(source_reference__in=reference_chunk)
-                .values_list("source_reference", flat=True)
-            )
-        if existing_references:
+            reference_filter = models.Q()
+            for reference in reference_chunk:
+                reference_filter |= models.Q(source_reference__startswith=reference + "|")
+            if reference_chunk:
+                existing_reference_prefixes.update(
+                    value.split("|row=", 1)[0]
+                    for value in Claim.objects.filter(reference_filter)
+                    .values_list("source_reference", flat=True)
+                )
+        if existing_reference_prefixes:
             retained = []
             for item in valid:
                 reference_prefix = item["source_reference"].split("|row=", 1)[0]
-                if reference_prefix in existing_references:
+                if reference_prefix in existing_reference_prefixes:
                     errors.append(
                         f"ردیف {item['source_row']}: این قلم هزینه قبلاً از همین فایل منبع وارد شده است؛ "
                         "ثبت دوباره آن مجاز نیست."
