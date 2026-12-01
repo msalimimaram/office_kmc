@@ -709,6 +709,7 @@ class InsurerFormatRosterImportTests(TestCase):
         self.assertEqual(batch.status, ImportBatch.Status.VALIDATED)
         self.assertEqual(batch.column_mapping.get("layout"), "insurer_roster_A_AF")
         self.assertEqual(batch.column_mapping.get("_header_row"), 1)
+        self.assertEqual(batch.preview_data[0]["source_file_row"], "1")
         notices = [str(message) for message in response.wsgi_request._messages]
         self.assertTrue(any("پیش‌نمایش آن ذخیره شد" in notice for notice in notices), notices)
 
