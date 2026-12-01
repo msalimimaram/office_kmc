@@ -788,6 +788,7 @@ class InsurerFormatRosterImportTests(TestCase):
         self.assertIn("گروه هزینه", batch.result_report)
         notices = [str(message) for message in response.wsgi_request._messages]
         self.assertTrue(any("1 قلم هزینه معتبر" in notice for notice in notices), notices)
+        self.assertTrue(any(message.tags == "warning" for message in response.wsgi_request._messages))
 
     def _claims_headers(self):
         return [
