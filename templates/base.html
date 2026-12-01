@@ -58,6 +58,7 @@
         <span class="sidebar-section-label">مدیریت سامانه</span>
         <a class="sidebar-link" href="{% url 'personnel_assignments' %}"><span class="sidebar-icon">♙</span><span>پیشنهاد سمت‌های داخلی</span></a>
         <a class="sidebar-link" href="{% url 'role_appointment_proposals' %}"><span class="sidebar-icon">⚙</span><span>پیشنهاد نقش‌های عملیاتی</span></a>
+        <a class="sidebar-link" href="{% url 'person_data_issue_list' %}"><span class="sidebar-icon">!</span><span>مدیریت نواقص اطلاعات</span></a>
         {% endif %}
         {% if access.global %}
         <span class="sidebar-section-label">تأیید و نظارت</span>
