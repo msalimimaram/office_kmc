@@ -7,11 +7,18 @@ from django.utils import timezone
 
 
 class Company(models.Model):
-    code = models.CharField("کد شرکت", max_length=30, unique=True)
+    code = models.CharField("کد داخلی شرکت", max_length=30, unique=True)
+    policyholder_code = models.CharField(
+        "کد بیمه‌گذار در فایل بیمه‌گر", max_length=50,
+        unique=True, null=True, blank=True, db_index=True,
+    )
     name = models.CharField("نام شرکت", max_length=200)
     parent = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="subsidiaries")
     is_parent = models.BooleanField("شرکت مادر", default=False)
     is_active = models.BooleanField("فعال", default=True)
+    is_import_pending = models.BooleanField(
+        "در انتظار تأیید ایجاد از فهرست بیمه‌گر", default=False,
+    )
     created_at = models.DateTimeField("تاریخ ایجاد", auto_now_add=True)
 
     class Meta:
