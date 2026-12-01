@@ -138,13 +138,6 @@ class FixedInsuredRosterImportForm(forms.Form):
     """Upload form for the insurer's fixed 32-column insured roster workbook."""
 
     file = forms.FileField(label="فایل Excel فهرست بیمه‌شدگان")
-    header_row = forms.IntegerField(
-        label="شماره ردیف سرستون‌ها",
-        min_value=1,
-        max_value=200,
-        initial=1,
-        help_text="در فایل نمونه، عنوان ستون‌ها در ردیف اول قرار دارد.",
-    )
 
     def clean_file(self):
         upload = self.cleaned_data["file"]
@@ -154,13 +147,6 @@ class FixedInsurerClaimsImportForm(forms.Form):
     """Upload form for the insurer's fixed 15-column health-claims workbook."""
 
     file = forms.FileField(label="فایل Excel فهرست خسارت‌های بیمه‌شدگان")
-    header_row = forms.IntegerField(
-        label="شماره ردیف سرستون‌ها",
-        min_value=1,
-        max_value=200,
-        initial=1,
-        help_text="در فایل نمونه، عنوان ستون‌ها در ردیف اول قرار دارد.",
-    )
 
     def clean_file(self):
         return FlexibleExcelImportForm._validate_excel_file(self.cleaned_data["file"])
