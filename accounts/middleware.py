@@ -92,12 +92,12 @@ class RequireAssignedPersonDataCompletionMiddleware:
                     and request.path_info.endswith("/complete/")
                 )
                 if not request.path_info.startswith(allowed_prefixes) and not is_completion_page:
-                    issue = PersonDataIssue.objects.filter(
+                    assigned_issues = PersonDataIssue.objects.filter(
                         assigned_to=user,
                         status=PersonDataIssue.Status.ASSIGNED,
-                    ).select_related("person").order_by("created_at", "pk").first()
-                    if issue:
-                        from organizations.services import is_current_person_data_issue_assignee
+                    ).select_related("person").order_by("created_at", "pk")
+                    from organizations.services import is_current_person_data_issue_assignee
+                    for issue in assigned_issues:
                         if is_current_person_data_issue_assignee(user, issue):
                             return redirect("person_data_issue_complete", pk=issue.pk)
         return self.get_response(request)
