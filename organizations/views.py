@@ -2,7 +2,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Prefetch, Q
 from django.core.paginator import Paginator
 from django.shortcuts import render, redirect, get_object_or_404
@@ -487,4 +487,190 @@ def person_change_detail(request, pk):
         "current_value_display": current_value_display,
         "requested_value_display": requested_value_display,
         "reason_display": reason_display,
+    })
+
+
+@login_required
+def person_data_issue_list(request):
+    if not has_role(request.user, RoleAssignment.Role.SYSTEM_ADMIN):
+        raise PermissionDenied("مدیریت نواقص اطلاعات فقط برای مدیر سامانه مجاز است.")
+    from organizations.models import PersonDataIssue
+    from organizations.forms import PersonDataIssueAssignmentForm
+
+    issues = PersonDataIssue.objects.filter(
+        status__in=[PersonDataIssue.Status.OPEN, PersonDataIssue.Status.ASSIGNED]
+    ).select_related(
+        "person", "person__company", "person__employee",
+        "assigned_to", "assigned_by",
+    )
+    query = request.GET.get("q", "").strip()[:100]
+    if query:
+        issues = issues.filter(
+            Q(person__national_id__icontains=query)
+            | Q(person__first_name__icontains=query)
+            | Q(person__last_name__icontains=query)
+            | Q(person__company__name__icontains=query)
+        )
+    status_filter = request.GET.get("status", "").strip()
+    if status_filter in {PersonDataIssue.Status.OPEN, PersonDataIssue.Status.ASSIGNED}:
+        issues = issues.filter(status=status_filter)
+    page_obj = Paginator(issues.order_by("status", "created_at", "pk"), 40).get_page(
+        request.GET.get("page")
+    )
+    for issue in page_obj.object_list:
+        issue.assignment_form = PersonDataIssueAssignmentForm(issue=issue)
+    return render(request, "organizations/person_data_issue_list.html", {
+        "issues": page_obj.object_list,
+        "page_obj": page_obj,
+        "search_query": query,
+        "status_filter": status_filter,
+        "open_count": PersonDataIssue.objects.filter(status=PersonDataIssue.Status.OPEN).count(),
+        "assigned_count": PersonDataIssue.objects.filter(status=PersonDataIssue.Status.ASSIGNED).count(),
+    })
+
+
+@login_required
+@require_POST
+def person_data_issue_assign(request, pk):
+    if not has_role(request.user, RoleAssignment.Role.SYSTEM_ADMIN):
+        raise PermissionDenied("ارجاع نواقص اطلاعات فقط برای مدیر سامانه مجاز است.")
+    from organizations.models import PersonDataIssue
+    from organizations.forms import PersonDataIssueAssignmentForm
+
+    issue = get_object_or_404(
+        PersonDataIssue.objects.select_related("person", "person__company"),
+        pk=pk,
+        status__in=[PersonDataIssue.Status.OPEN, PersonDataIssue.Status.ASSIGNED],
+    )
+    form = PersonDataIssueAssignmentForm(request.POST, issue=issue)
+    if not form.is_valid():
+        messages.error(request, "ارجاع انجام نشد؛ مسئول انتخاب‌شده معتبر نیست یا انتصاب فعالی ندارد.")
+        return redirect("person_data_issue_list")
+    try:
+        with transaction.atomic():
+            issue = PersonDataIssue.objects.select_for_update().get(pk=pk)
+            if issue.status == PersonDataIssue.Status.RESOLVED:
+                raise ValidationError("این نقص قبلاً برطرف شده است.")
+            previous_assignee_id = issue.assigned_to_id
+            issue.assigned_to = form.cleaned_data["assigned_to"]
+            issue.assigned_by = request.user
+            issue.assigned_at = timezone.now()
+            issue.status = PersonDataIssue.Status.ASSIGNED
+            issue.save(update_fields=[
+                "assigned_to", "assigned_by", "assigned_at", "status", "updated_at",
+            ])
+            record_event(
+                actor=request.user,
+                action="person_data_issue_assigned",
+                obj=issue,
+                summary=f"نقص {issue.get_field_name_display()} برای رسیدگی ارجاع شد.",
+                before_data={"assigned_to_id": previous_assignee_id},
+                after_data={
+                    "person_id": issue.person_id,
+                    "field_name": issue.field_name,
+                    "assigned_to_id": issue.assigned_to_id,
+                },
+                request=request,
+            )
+    except ValidationError as exc:
+        messages.error(request, f"ارجاع انجام نشد: {exc}")
+    else:
+        messages.success(request, "نقص اطلاعات با موفقیت ارجاع شد.")
+    return redirect("person_data_issue_list")
+
+
+@login_required
+def person_data_issue_complete(request, pk):
+    from organizations.models import PersonDataIssue
+    from organizations.forms import PersonDataIssueCompletionForm
+
+    issue = get_object_or_404(
+        PersonDataIssue.objects.select_related("person", "person__company", "assigned_to"),
+        pk=pk,
+        assigned_to=request.user,
+        status=PersonDataIssue.Status.ASSIGNED,
+    )
+    form = PersonDataIssueCompletionForm(request.POST or None, issue=issue)
+    if request.method == "POST" and form.is_valid():
+        try:
+            with transaction.atomic():
+                issue = PersonDataIssue.objects.select_for_update().select_related(
+                    "person", "person__company"
+                ).get(
+                    pk=pk,
+                    assigned_to=request.user,
+                    status=PersonDataIssue.Status.ASSIGNED,
+                )
+                person = Person.objects.select_for_update().get(pk=issue.person_id)
+                field_name = issue.field_name
+                old_value = getattr(person, field_name)
+                new_value = form.cleaned_data["value"]
+                setattr(person, field_name, new_value)
+                person.save(update_fields=[field_name, "updated_at"])
+
+                if field_name == PersonDataIssue.Field.MOBILE and person.user_id:
+                    linked_user = person.user
+                    linked_user.mobile = new_value
+                    linked_user.save(update_fields=["mobile"])
+                elif (
+                    field_name == PersonDataIssue.Field.MOBILE
+                    and person.relationship == Person.Relationship.EMPLOYEE
+                    and not person.employee_id
+                    and person.is_active and person.is_insured
+                ):
+                    from accounts.provisioning import provision_insured_person_account
+                    company = Company.objects.filter(
+                        pk=current_company_id_for_person(person), is_active=True
+                    ).first()
+                    if company:
+                        try:
+                            provision_insured_person_account(
+                                person, company=company, actor=request.user,
+                                source_reference=f"person-data-issue-{issue.pk}",
+                            )
+                            person.refresh_from_db()
+                        except ValidationError:
+                            messages.warning(
+                                request,
+                                "شماره همراه اصلاح شد، اما ایجاد حساب کاربری به بررسی مدیریتی جداگانه نیاز دارد.",
+                            )
+
+                issue.status = PersonDataIssue.Status.RESOLVED
+                issue.resolved_value = (
+                    new_value.isoformat() if hasattr(new_value, "isoformat") else str(new_value)
+                )
+                issue.resolved_by = request.user
+                issue.resolved_at = timezone.now()
+                issue.save(update_fields=[
+                    "status", "resolved_value", "resolved_by", "resolved_at", "updated_at",
+                ])
+                safe_old = str(old_value.isoformat() if hasattr(old_value, "isoformat") else old_value or "")
+                safe_new = str(new_value.isoformat() if hasattr(new_value, "isoformat") else new_value or "")
+                if field_name in {PersonDataIssue.Field.MOBILE, PersonDataIssue.Field.IBAN}:
+                    safe_old = f"••••{safe_old[-4:]}" if safe_old else ""
+                    safe_new = f"••••{safe_new[-4:]}" if safe_new else ""
+                record_event(
+                    actor=request.user,
+                    action="person_data_issue_completed",
+                    obj=issue,
+                    summary=f"نقص {issue.get_field_name_display()} تکمیل و ثبت شد.",
+                    before_data={"person_id": person.pk, "field_name": field_name, "value": safe_old},
+                    after_data={"person_id": person.pk, "field_name": field_name, "value": safe_new},
+                    request=request,
+                )
+        except (ValidationError, IntegrityError) as exc:
+            messages.error(request, f"اطلاعات ثبت نشد: {exc}")
+        else:
+            messages.success(request, "اطلاعات ثبت شد و این مورد از فهرست نواقص باز خارج شد.")
+            next_issue = PersonDataIssue.objects.filter(
+                assigned_to=request.user,
+                status=PersonDataIssue.Status.ASSIGNED,
+            ).order_by("created_at", "pk").first()
+            if next_issue:
+                return redirect("person_data_issue_complete", pk=next_issue.pk)
+            return redirect("dashboard")
+
+    return render(request, "organizations/person_data_issue_complete.html", {
+        "issue": issue,
+        "form": form,
     })
