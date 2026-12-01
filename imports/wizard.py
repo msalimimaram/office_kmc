@@ -2218,6 +2218,7 @@ def _process_claims_batch(batch, reviewer, request):
 
         item = dict(row)
         item.pop("source_row", None)
+        source_file_row = item.pop("source_file_row", "")
         item.pop("_row", None)
         item.pop("national_id", None)
         item.pop("primary_national_id", None)
@@ -2233,7 +2234,8 @@ def _process_claims_batch(batch, reviewer, request):
         # Keep the originating file and source-row reference available for audit.
         if fixed_source_layout:
             item["source_reference"] = (
-                f"{item['source_reference']}|batch={batch.batch_number}"
+                f"{item['source_reference']}|sourceA={source_file_row}"
+                f"|batch={batch.batch_number}"
             )[:200]
 
         for field in ("service_date", "registered_date", "source_registered_date", "payment_date"):
