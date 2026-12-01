@@ -856,6 +856,288 @@ def _preview_people(user, mapped_rows):
             errors.append(str(exc))
     return valid, errors
 
+def _claims_header_normalized(value):
+    value = _roster_normalized_text(value)
+    return re.sub(r"[/\\|،,؛:_-]+", "", value)
+
+
+def _preview_insurer_claims(user, upload, header_row):
+    """Preview the fixed 15-column health-claims export supplied by the insurer."""
+    if not (
+        has_global_access(user)
+        or has_role(user, RoleAssignment.Role.INSURANCE_SPECIALIST, line_code="health")
+    ):
+        raise PermissionDenied("ورود فایل خسارت این منبع فقط برای مدیر سامانه یا کارشناس مجاز درمان امکان‌پذیر است.")
+
+    workbook = load_workbook(upload, read_only=True, data_only=True)
+    valid, errors, parsed = [], [], []
+    try:
+        sheet = workbook.active
+        headers = next(
+            sheet.iter_rows(min_row=header_row, max_row=header_row, values_only=True),
+            None,
+        )
+        if not headers:
+            raise ValueError("ردیف عنوان ستون‌های فایل خسارت خالی است.")
+
+        expected_headers = {
+            1: "شماره پرونده",
+            2: "کد ملی بیمار",
+            3: "نام بیمار",
+            4: "نام بیمه شده اصلی",
+            5: "کد ملی بیمه شده اصلی",
+            6: "گروه هزینه",
+            7: "تاریخ ثبت هزینه",
+            8: "تاریخ هزینه",
+            9: "نام بیمه گذار/ مرکز درمانی",
+            10: "تاریخ پرداخت",
+            11: "مبلغ اظهار شده",
+            12: "مبلغ تائید شده",
+            13: "مبلغ پرداختی",
+            14: "وضعیت",
+        }
+        for index, expected in expected_headers.items():
+            actual = _claims_header_normalized(
+                headers[index] if index < len(headers) else ""
+            )
+            if _claims_header_normalized(expected) not in actual:
+                raise ValueError(
+                    f"ستون {get_column_letter(index + 1)} با قالب ثابت فایل خسارت‌ها مطابقت ندارد؛ "
+                    f"عنوان مورد انتظار «{expected}» است."
+                )
+        if any(_roster_normalized_text(value) for value in headers[15:]):
+            raise ValueError("قالب ثابت فهرست خسارت‌ها باید از ستون A تا O باشد؛ ستون داده اضافی پذیرفته نمی‌شود.")
+
+        for row_number, row in enumerate(
+            sheet.iter_rows(min_row=header_row + 1, values_only=True),
+            start=header_row + 1,
+        ):
+            if not any(value not in (None, "") for value in row):
+                continue
+            try:
+                cells = list(row[:15])
+                if len(cells) < 15:
+                    cells.extend([None] * (15 - len(cells)))
+                source_number = _roster_text(cells[1])
+                national_id = normalize_national_id(cells[2])
+                patient_name = _roster_text(cells[3])
+                primary_insured_name = _roster_text(cells[4])
+                primary_national_id = normalize_national_id(cells[5])
+                service_type = _roster_text(cells[6])
+                registered_date = _parse_date(cells[7], row_number, "registered_date")
+                service_date = _parse_date(cells[8], row_number, "service_date")
+                source_organization = _roster_text(cells[9])
+                source_payment_date = _parse_date(cells[10], row_number, "payment_date")
+                requested_amount = _parse_amount(cells[11], row_number, "requested_amount")
+                assessed_amount = _parse_amount(cells[12], row_number, "assessed_amount")
+                payable_amount = _parse_amount(cells[13], row_number, "payable_amount")
+                source_status = _roster_text(cells[14])
+                normalized_status = _claims_header_normalized(source_status)
+
+                if not source_number or len(source_number) > 120:
+                    raise ValueError(f"ردیف {row_number}: شماره پرونده منبع خالی یا بیش از حد مجاز است.")
+                if len(national_id) != 10 or not national_id.isdigit():
+                    raise ValueError(f"ردیف {row_number}: کد ملی بیمار باید دقیقاً ۱۰ رقم باشد.")
+                if len(primary_national_id) != 10 or not primary_national_id.isdigit():
+                    raise ValueError(f"ردیف {row_number}: کد ملی بیمه‌شده اصلی باید دقیقاً ۱۰ رقم باشد.")
+                if not service_type or len(service_type) > 120:
+                    raise ValueError(f"ردیف {row_number}: گروه هزینه خالی یا بیش از حد مجاز است.")
+                if not registered_date or not service_date:
+                    raise ValueError(f"ردیف {row_number}: تاریخ ثبت هزینه و تاریخ هزینه الزامی است.")
+                if not source_organization:
+                    raise ValueError(f"ردیف {row_number}: نام بیمه‌گذار/مرکز درمانی در منبع خالی است.")
+                if assessed_amount > requested_amount:
+                    raise ValueError(f"ردیف {row_number}: مبلغ تأییدشده نمی‌تواند از مبلغ اظهارشده بیشتر باشد.")
+                if assessed_amount and payable_amount > assessed_amount:
+                    raise ValueError(f"ردیف {row_number}: مبلغ پرداختی/قابل پرداخت نمی‌تواند از مبلغ تأییدشده بیشتر باشد.")
+
+                if normalized_status == _claims_header_normalized("پرداخت"):
+                    if payable_amount <= 0 or not source_payment_date:
+                        raise ValueError(f"ردیف {row_number}: ردیف «پرداخت» باید مبلغ مثبت و تاریخ پرداخت معتبر داشته باشد.")
+                    claim_status = Claim.Status.PAID
+                    paid_amount = payable_amount
+                    actual_payment_date = source_payment_date
+                elif normalized_status == _claims_header_normalized("در دست پرداخت"):
+                    claim_status = Claim.Status.APPROVED
+                    paid_amount = Decimal("0")
+                    actual_payment_date = None
+                else:
+                    raise ValueError(
+                        f"ردیف {row_number}: وضعیت «{source_status}» شناخته‌شده نیست؛ "
+                        "فقط «پرداخت» و «در دست پرداخت» پذیرفته می‌شود."
+                    )
+
+                parsed.append({
+                    "source_row": row_number,
+                    "source_claim_number": source_number,
+                    "national_id": national_id,
+                    "primary_national_id": primary_national_id,
+                    "patient_name": patient_name,
+                    "primary_insured_name": primary_insured_name,
+                    "service_type": service_type,
+                    "registered_date": registered_date,
+                    "service_date": service_date,
+                    "source_organization": source_organization,
+                    "source_payment_date": source_payment_date,
+                    "requested_amount": requested_amount,
+                    "assessed_amount": assessed_amount,
+                    "payable_amount": payable_amount,
+                    "source_status": source_status,
+                    "claim_status": claim_status,
+                    "paid_amount": paid_amount,
+                    "payment_date": actual_payment_date,
+                })
+            except (ValueError, ValidationError) as exc:
+                errors.append(str(exc))
+
+        requested_national_ids = {
+            identifier
+            for item in parsed
+            for identifier in (item["national_id"], item["primary_national_id"])
+        }
+        people_by_national_id = {}
+        for id_chunk in _chunks(requested_national_ids):
+            for person in Person.objects.filter(
+                national_id__in=id_chunk
+            ).select_related("employee"):
+                people_by_national_id[person.national_id] = person
+
+        primary_people = {}
+        for item in parsed:
+            person = people_by_national_id.get(item["national_id"])
+            primary = (
+                people_by_national_id.get(item["primary_national_id"])
+                if item["primary_national_id"] else None
+            )
+            if person and primary:
+                primary_people[primary.pk] = primary
+
+        employment_by_person = {}
+        primary_ids = set(primary_people)
+        for id_chunk in _chunks(primary_ids):
+            for employment in PersonEmployment.objects.filter(
+                person_id__in=id_chunk
+            ).select_related("company").order_by("person_id", "valid_from", "pk"):
+                employment_by_person.setdefault(employment.person_id, []).append(employment)
+
+        seen_fingerprints = set()
+        fingerprints = []
+        for item in parsed:
+            row_number = item["source_row"]
+            try:
+                person = people_by_national_id.get(item["national_id"])
+                primary = (
+                    people_by_national_id.get(item["primary_national_id"])
+                    if item["primary_national_id"] else None
+                )
+                if not person or not person.is_active:
+                    raise ValueError(f"ردیف {row_number}: بیمار با این کد ملی در فهرست اشخاص فعال پیدا نشد.")
+                if not primary or not primary.is_active:
+                    raise ValueError(f"ردیف {row_number}: بیمه‌شده اصلی با این کد ملی در فهرست اشخاص فعال پیدا نشد.")
+                actual_primary = person.employee if person.employee_id else person
+                if actual_primary.pk != primary.pk:
+                    raise ValueError(
+                        f"ردیف {row_number}: کد ملی بیمه‌شده اصلی فایل با ارتباط ثبت‌شده بیمار در سامانه مطابقت ندارد."
+                    )
+
+                histories = employment_by_person.get(primary.pk, [])
+                matching = [
+                    item_history for item_history in histories
+                    if (
+                        item_history.valid_from is None
+                        or item_history.valid_from <= item["service_date"]
+                    ) and (
+                        item_history.valid_until is None
+                        or item_history.valid_until >= item["service_date"]
+                    )
+                ]
+                if len(matching) > 1:
+                    raise ValueError(f"ردیف {row_number}: سوابق اشتغال در تاریخ هزینه هم‌پوشانی دارند.")
+                if matching:
+                    company_id = matching[0].company_id
+                    if not matching[0].company.is_active:
+                        raise ValueError(f"ردیف {row_number}: شرکت محل اشتغال در تاریخ هزینه غیرفعال است.")
+                elif histories:
+                    raise ValueError(f"ردیف {row_number}: برای بیمه‌شده اصلی در تاریخ هزینه سابقه اشتغال معتبر پیدا نشد.")
+                else:
+                    company_id = primary.company_id or person.company_id
+                if not company_id:
+                    raise ValueError(f"ردیف {row_number}: شرکت بیمه‌شده اصلی قابل تعیین نیست.")
+
+                fingerprint_payload = "|".join(str(value or "") for value in (
+                    item["source_claim_number"], item["national_id"],
+                    item["primary_national_id"], item["patient_name"],
+                    item["primary_insured_name"], item["service_type"],
+                    item["registered_date"].isoformat(), item["service_date"].isoformat(),
+                    item["source_organization"],
+                    item["source_payment_date"].isoformat() if item["source_payment_date"] else "",
+                    item["requested_amount"], item["assessed_amount"],
+                    item["payable_amount"], item["source_status"],
+                ))
+                fingerprint = hashlib.sha256(fingerprint_payload.encode("utf-8")).hexdigest()
+                if fingerprint in seen_fingerprints:
+                    raise ValueError(f"ردیف {row_number}: این قلم هزینه عیناً در فایل تکرار شده است.")
+                seen_fingerprints.add(fingerprint)
+                fingerprints.append(f"ExcelClaims:v1:{fingerprint}")
+
+                item.update({
+                    "claim_number": "IMP-" + secrets.token_hex(12).upper(),
+                    "person_id": person.pk,
+                    "primary_insured_id": primary.pk,
+                    "company_snapshot_id": company_id,
+                    "contract_id": None,
+                    "contract_number_snapshot": "",
+                    "insurer_id": None,
+                    "source_reference": (
+                        f"ExcelClaims:v1:{fingerprint}|row={row_number}"
+                        f"|status={item['source_status'][:18]}"
+                        f"|date={item['source_payment_date'].isoformat() if item['source_payment_date'] else '-'}"
+                        f"|org={item['source_organization'][:35]}"
+                    )[:200],
+                    "source_duplicate_status": Claim.DuplicateStatus.NOT_DECLARED,
+                    "source_duplicate_reference": "",
+                    "source_duplicate_note": "",
+                    "source_duplicate_reported_at": None,
+                    "source_duplicate_reported_by_id": None,
+                    "registered_date_value": item["registered_date"].isoformat(),
+                    "service_date_value": item["service_date"].isoformat(),
+                    "payment_date_value": item["payment_date"].isoformat() if item["payment_date"] else None,
+                    "requested_amount_value": str(item["requested_amount"]),
+                    "assessed_amount_value": str(item["assessed_amount"]),
+                    "payable_amount_value": str(item["payable_amount"]),
+                    "paid_amount_value": str(item["paid_amount"]),
+                    "claim_status_value": item["claim_status"],
+                    "requires_internal_review": False,
+                    "line_code": "health",
+                })
+                valid.append(item)
+            except (ValueError, ValidationError) as exc:
+                errors.append(str(exc))
+
+        existing_references = set()
+        for reference_chunk in _chunks(fingerprints):
+            existing_references.update(
+                Claim.objects.filter(source_reference__in=reference_chunk)
+                .values_list("source_reference", flat=True)
+            )
+        if existing_references:
+            retained = []
+            for item in valid:
+                reference_prefix = item["source_reference"].split("|row=", 1)[0]
+                if reference_prefix in existing_references:
+                    errors.append(
+                        f"ردیف {item['source_row']}: این قلم هزینه قبلاً از همین فایل منبع وارد شده است؛ "
+                        "ثبت دوباره آن مجاز نیست."
+                    )
+                else:
+                    retained.append(item)
+            valid = retained
+    finally:
+        workbook.close()
+
+    return valid, errors
+
+
 def _preview_claims(user, mapped_rows):
     is_insurer = has_role(user, RoleAssignment.Role.INSURER_REP) and not has_global_access(user)
     insurer_ids = insurer_ids_for(user) if is_insurer else set()
