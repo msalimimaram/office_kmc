@@ -930,6 +930,15 @@ class PersonChangeRequest(models.Model):
 
 
 class PersonDataIssueQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise ValidationError("تغییر نواقص اطلاعات فقط از مسیر کنترل‌شده و ممیزی‌شده مجاز است.")
+
+    def bulk_update(self, objs, fields, batch_size=None):
+        raise ValidationError("ویرایش گروهی سوابق نقص اطلاعات مجاز نیست.")
+
+    def bulk_create(self, objs, **kwargs):
+        raise ValidationError("ثبت گروهی سوابق نقص اطلاعات از مسیر عملیاتی مجاز نیست.")
+
     def delete(self):
         raise ValidationError("سوابق نقص اطلاعات حذف نمی‌شوند؛ وضعیت آن‌ها باید از مسیر کنترل‌شده تغییر کند.")
 
@@ -1003,6 +1012,9 @@ class PersonDataIssue(models.Model):
     def save(self, *args, **kwargs):
         self.full_clean()
         return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("سوابق نقص اطلاعات حذف نمی‌شوند.")
 
     def __str__(self):
         return f"{self.person} — {self.get_field_name_display()}"
