@@ -2090,7 +2090,35 @@ def _process_claims_batch(batch, reviewer, request):
                 "گردش‌کار فعال claim_review موجود نیست؛ ابتدا seed_operational_workflows را اجرا کنید."
             )
 
-    for row in batch.preview_data:
+    rows = batch.preview_data
+    people_by_id = {}
+    person_ids = {row.get("person_id") for row in rows if row.get("person_id")}
+    for id_chunk in _chunks(person_ids):
+        for person in Person.objects.filter(pk__in=id_chunk).select_related("employee"):
+            people_by_id[person.pk] = person
+    primary_ids = {
+        (person.employee_id or person.pk)
+        for person in people_by_id.values()
+    }
+
+    employment_by_person = {}
+    for id_chunk in _chunks(primary_ids):
+        for employment in PersonEmployment.objects.filter(
+            person_id__in=id_chunk
+        ).select_related("company").order_by("person_id", "valid_from", "pk"):
+            employment_by_person.setdefault(employment.person_id, []).append(employment)
+
+    roster_coverages_by_person = {}
+    for id_chunk in _chunks(primary_ids):
+        for coverage in InsuredRosterRecord.objects.filter(
+            person_id__in=id_chunk
+        ).select_related("company").only(
+            "person_id", "company_id", "coverage_start", "coverage_end",
+            "company__is_active",
+        ):
+            roster_coverages_by_person.setdefault(coverage.person_id, []).append(coverage)
+
+    for row in rows:
         contract = None
         if row.get("contract_id"):
             contract = Contract.objects.select_related("insurer").filter(
@@ -2116,21 +2144,16 @@ def _process_claims_batch(batch, reviewer, request):
             if not Company.objects.filter(pk=company_id, is_active=True).exists():
                 raise ValidationError("شرکت مرتبط با این خسارت پس از پیش‌نمایش غیرفعال شده است.")
 
-        person = Person.objects.filter(pk=row["person_id"], is_active=True).first()
-        if not person:
+        person = people_by_id.get(row["person_id"])
+        if not person or not person.is_active:
             raise ValidationError("شخص این خسارت پس از پیش‌نمایش غیرفعال یا حذف‌پذیر نیست.")
         primary = person.employee if person.employee_id else person
-        history = PersonEmployment.objects.filter(person=primary)
-        matching = history.filter(
-            models.Q(valid_from__isnull=True) | models.Q(valid_from__lte=service_date)
-        ).filter(
-            models.Q(valid_until__isnull=True) | models.Q(valid_until__gte=service_date)
-        ).order_by("-valid_from", "-pk")
-        if matching.count() > 1:
-            raise ValidationError("سوابق اشتغال در تاریخ خدمت اکنون با هم هم‌پوشانی دارند.")
-        employment = matching.first()
-        current_company_id = employment.company_id if employment else (
-            (primary.company_id or person.company_id) if not history.exists() else None
+        if row.get("primary_insured_id") and primary.pk != row["primary_insured_id"]:
+            raise ValidationError("ارتباط بیمار با بیمه‌شده اصلی پس از پیش‌نمایش تغییر کرده است.")
+        current_company_id = _claim_company_for_service_date(
+            person, primary, service_date,
+            employment_by_person, roster_coverages_by_person,
+            row.get("source_row", row.get("_row", 0)),
         )
         if current_company_id != company_id:
             raise ValidationError("شرکت شخص در تاریخ خدمت نسبت به زمان پیش‌نمایش تغییر کرده است.")
@@ -2178,7 +2201,7 @@ def _process_claims_batch(batch, reviewer, request):
                 )
 
         item = dict(row)
-        source_row_number = item.pop("source_row", item.get("_row"))
+        item.pop("source_row", None)
         item.pop("_row", None)
         item.pop("national_id", None)
         item.pop("primary_national_id", None)
@@ -2200,7 +2223,9 @@ def _process_claims_batch(batch, reviewer, request):
         for field in ("service_date", "registered_date", "source_registered_date", "payment_date"):
             if item.get(field):
                 item[field] = date.fromisoformat(item[field])
-        if item.get("imported_at") and isinstance(item["imported_at"], str):
+        if fixed_source_layout:
+            item["imported_at"] = timezone.now()
+        elif item.get("imported_at") and isinstance(item["imported_at"], str):
             item["imported_at"] = datetime.fromisoformat(item["imported_at"])
         if item.get("source_duplicate_reported_at"):
             item["source_duplicate_reported_at"] = datetime.fromisoformat(
