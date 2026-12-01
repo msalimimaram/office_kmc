@@ -75,7 +75,7 @@
           {% elif profile_code == "people_roster" %}
             <tr><th>ردیف فایل</th><th>عملیات</th><th>کد ملی</th><th>نام</th><th>نام خانوادگی</th><th>شرکت</th></tr>
           {% elif profile_code == "claims" %}
-            <tr><th>ردیف</th><th>شماره پرونده</th><th>نام بیمار در منبع</th><th>کد ملی بیمار</th><th>نام بیمه‌شده اصلی در منبع</th><th>کد ملی اصلی</th><th>گروه هزینه</th><th>تاریخ هزینه</th><th>اظهارشده</th><th>تأییدشده</th><th>پرداختی/قابل پرداخت</th><th>وضعیت منبع</th></tr>
+            <tr><th>ردیف فایل</th><th>شماره پرونده</th><th>نام بیمار</th><th>کد ملی بیمار</th><th>نام بیمه‌شده اصلی</th><th>کد ملی اصلی</th><th>گروه هزینه</th><th>تاریخ ثبت</th><th>تاریخ هزینه</th><th>بیمه‌گذار/مرکز منبع</th><th>تاریخ پرداخت منبع</th><th>اظهارشده</th><th>تأییدشده</th><th>پرداختی</th><th>وضعیت</th></tr>
           {% elif profile_code == "assets" %}
             <tr><th>ردیف فایل</th><th>کد دارایی</th><th>عنوان</th><th>نوع دارایی</th><th>مالک</th><th>قرارداد</th><th>بیمه‌نامه</th><th>ارزش بیمه‌شده</th><th>ارزش روز</th></tr>
           {% else %}
@@ -97,8 +97,10 @@
               <td>{{ row.source_row }}</td><td>{{ row.action }}</td><td>{{ row.national_id }}</td><td>{{ row.first_name }}</td><td>{{ row.last_name }}</td><td>{{ row.company_code }}</td>
             {% elif profile_code == "claims" %}
               <td>{{ row.source_file_row }}</td><td>{{ row.source_claim_number }}</td><td>{{ row.patient_name }}</td><td>{{ row.national_id }}</td>
-              <td>{{ row.primary_insured_name }}</td><td>{{ row.primary_national_id }}</td><td>{{ row.service_type }}</td><td>{{ row.service_date }}</td>
-              <td>{{ row.requested_amount }}</td><td>{{ row.assessed_amount }}</td><td>{{ row.payable_amount }}</td><td>{{ row.source_status }}</td>
+              <td>{{ row.primary_insured_name }}</td><td>{{ row.primary_national_id }}</td><td>{{ row.service_type }}</td>
+              <td>{{ row.registered_date }}</td><td>{{ row.service_date }}</td><td>{{ row.source_organization }}</td>
+              <td>{{ row.source_payment_date|default:"—" }}</td><td>{{ row.requested_amount }}</td>
+              <td>{{ row.assessed_amount }}</td><td>{{ row.payable_amount }}</td><td>{{ row.source_status }}</td>
             {% elif profile_code == "assets" %}
               <td>{{ row.source_row }}</td><td>{{ row.asset_code }}</td><td>{{ row.name }}</td><td>{{ row.asset_type }}</td>
               <td>{% if row.owner_type == "company" %}{{ row.company_code }}{% else %}{{ row.owner_national_id }}{% endif %}</td>
