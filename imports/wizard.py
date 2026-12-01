@@ -77,16 +77,30 @@ def _parse_date(value, row_number, field):
         return value.date()
     if isinstance(value, date):
         return value
+
     raw = _text(value).translate(PERSIAN_DIGITS)
+    # A year in the 13xx/14xx range is a Jalali year. Parse it with the
+    # Jalali calendar before attempting Gregorian parsing: dates such as
+    # 1405/04/31 and 1405/06/31 are valid Jalali dates but invalid Gregorian
+    # dates, so Gregorian-first parsing incorrectly rejects insurer exports.
+    jalali_match = re.fullmatch(r"(1[34][0-9]{2})[/-](\d{1,2})[/-](\d{1,2})", raw[:10])
+    if jalali_match:
+        year, month, day = (int(part) for part in jalali_match.groups())
+        try:
+            return jdatetime.date(year, month, day).togregorian()
+        except (TypeError, ValueError):
+            raise ValueError(
+                f"ردیف {row_number}: تاریخ شمسی «{field}» معتبر نیست."
+            )
+
     for pattern in ("%Y-%m-%d", "%Y/%m/%d", "%Y%m%d"):
         try:
-            parsed = datetime.strptime(raw[:10], pattern).date()
-            if 1300 <= parsed.year <= 1499:
-                return jdatetime.date(parsed.year, parsed.month, parsed.day).togregorian()
-            return parsed
+            return datetime.strptime(raw[:10], pattern).date()
         except (TypeError, ValueError):
             pass
-    raise ValueError(f"ردیف {row_number}: تاریخ «{field}» معتبر نیست؛ YYYY-MM-DD یا تاریخ شمسی وارد کنید.")
+    raise ValueError(
+        f"ردیف {row_number}: تاریخ «{field}» معتبر نیست؛ YYYY-MM-DD یا تاریخ شمسی وارد کنید."
+    )
 
 
 def _parse_amount(value, row_number, field):
@@ -864,7 +878,16 @@ def _preview_people(user, mapped_rows):
 
 def _claims_header_normalized(value):
     value = _roster_normalized_text(value)
-    return re.sub(r"[/\\|،,؛:_-]+", "", value)
+    value = (
+        value.replace("ة", "ه")
+        .replace("أ", "ا")
+        .replace("إ", "ا")
+        .replace("ؤ", "و")
+        .replace("ئ", "ی")
+    )
+    # Ignore all layout punctuation and spacing, including a trailing
+    # non-breaking space or an Excel-exported line break in a header cell.
+    return re.sub(r"[\W_]+", "", value, flags=re.UNICODE)
 
 
 def _claim_company_for_service_date(
@@ -960,14 +983,22 @@ def _preview_insurer_claims(user, upload, header_row):
             13: "مبلغ پرداختی",
             14: "وضعیت",
         }
+        header_aliases = {
+            "شماره پرونده": ("شمارهپرونده", "شمارهپروندهخسارت", "شمارهپروندهدرمانی"),
+            "نام بیمه گذار/ مرکز درمانی": (
+                "نامبیمهگذارمرکزدرمانی", "نامبیمهگذارمرکزدرمانیمنبع",
+            ),
+            "مبلغ تائید شده": ("مبلغتائیدشده", "مبلغتاییدشده"),
+        }
         for index, expected in expected_headers.items():
-            actual = _claims_header_normalized(
-                headers[index] if index < len(headers) else ""
-            )
-            if _claims_header_normalized(expected) not in actual:
+            raw_header = headers[index] if index < len(headers) else ""
+            actual = _claims_header_normalized(raw_header)
+            expected_key = _claims_header_normalized(expected)
+            accepted = header_aliases.get(expected, (expected_key,))
+            if not any(_claims_header_normalized(alias) in actual for alias in accepted):
                 raise ValueError(
                     f"ستون {get_column_letter(index + 1)} با قالب ثابت فایل خسارت‌ها مطابقت ندارد؛ "
-                    f"عنوان مورد انتظار «{expected}» است."
+                    f"عنوان مورد انتظار «{expected}» و عنوان موجود «{_roster_text(raw_header)}» است."
                 )
         if any(_roster_normalized_text(value) for value in headers[15:]):
             raise ValueError("قالب ثابت فهرست خسارت‌ها باید از ستون A تا O باشد؛ ستون داده اضافی پذیرفته نمی‌شود.")
@@ -1712,10 +1743,14 @@ def profile_import(request, profile):
                 else:
                     preview_rows = valid_rows[:MAX_PREVIEW_ROWS]
                     if profile == "claims":
-                        messages.success(
-                            request,
-                            f"فایل خسارت‌ها پردازش شد؛ {batch.valid_rows} قلم هزینه آماده ثبت است و {batch.invalid_rows} ردیف نیازمند بررسی دارد. نمونه ۳۰ ردیف اول نمایش داده می‌شود.",
+                        notice = (
+                            f"فایل خسارت‌ها بررسی شد؛ {batch.valid_rows} قلم هزینه معتبر و "
+                            f"{batch.invalid_rows} ردیف نیازمند اصلاح است. نمونه حداکثر ۳۰ ردیف اول نمایش داده می‌شود."
                         )
+                        if batch.valid_rows:
+                            messages.success(request, notice)
+                        else:
+                            messages.warning(request, notice)
             except (ValueError, ValidationError) as exc:
                 form.add_error("file", str(exc))
                 messages.error(request, f"فایل پردازش نشد و هیچ پیش‌نمایشی ذخیره نشد: {exc}")
