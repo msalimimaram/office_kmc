@@ -2,6 +2,7 @@
 import re
 
 from django.utils import timezone
+from django.db import IntegrityError, transaction
 
 from auditlog.services import record_event
 from .models import PersonDataIssue
@@ -54,13 +55,18 @@ def synchronize_person_data_issues(person, *, actor=None, source_reference=""):
     missing = set(missing_person_data_fields(person))
     for field_name in missing:
         if field_name not in existing:
-            issue = PersonDataIssue.objects.create(
-                person=person,
-                field_name=field_name,
-                status=PersonDataIssue.Status.OPEN,
-                source_reference=(source_reference or "person-record-audit")[:160],
-                previous_value=str(getattr(person, field_name) or ""),
-            )
+            try:
+                with transaction.atomic():
+                    issue = PersonDataIssue.objects.create(
+                        person=person,
+                        field_name=field_name,
+                        status=PersonDataIssue.Status.OPEN,
+                        source_reference=(source_reference or "person-record-audit")[:160],
+                        previous_value=str(getattr(person, field_name) or ""),
+                    )
+            except IntegrityError:
+                # A concurrent import may have opened the same field task.
+                continue
             if actor:
                 record_event(
                     actor=actor,
@@ -110,9 +116,11 @@ def is_current_person_data_issue_assignee(user, issue):
     if active.filter(role=RoleAssignment.Role.INSURANCE_SPECIALIST).exists():
         return True
     company_id = current_company_id_for_person(issue.person)
+    from .models import Company
+    if not company_id or not Company.objects.filter(pk=company_id, is_active=True).exists():
+        return False
     return bool(
-        company_id
-        and active.filter(
+        active.filter(
             role=RoleAssignment.Role.SUBSIDIARY_REP,
             company_id=company_id,
         ).exists()
