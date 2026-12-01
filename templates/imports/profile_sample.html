@@ -51,10 +51,14 @@
       </tbody>
     </table>
   </div>
-  <p class="muted">در فایل خودتان لازم نیست ترتیب ستون‌ها همین باشد. در مرحله بعد، حرف ستون هر فیلد را خودتان تعیین می‌کنید؛ مثلاً کد ملی در D و نام در Y.</p>
+  {% if profile.fixed_columns %}
+    <p class="muted">این قالب ثابت است. ترتیب و تعداد ستون‌ها را تغییر ندهید؛ هنگام بارگذاری، سامانه همین ستون‌ها را بدون انتخاب نگاشت می‌خواند.</p>
+  {% else %}
+    <p class="muted">در فایل خودتان لازم نیست ترتیب ستون‌ها همین باشد. در مرحله بعد، حرف ستون هر فیلد را خودتان تعیین می‌کنید؛ مثلاً کد ملی در D و نام در Y.</p>
+  {% endif %}
   <p>
     <a class="btn primary" href="{% url 'import_template' profile_code %}">دانلود فایل Excel نمونه و راهنما</a>
-    <a class="btn secondary" href="{% url 'profile_import' profile_code %}">شروع ورود و تنظیم ستون‌ها</a>
+    <a class="btn secondary" href="{% url 'profile_import' profile_code %}">شروع بارگذاری فایل</a>
     <a href="{% url 'import_center' %}">بازگشت به مرکز ورود</a>
   </p>
 </section>
