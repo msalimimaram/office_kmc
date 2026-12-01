@@ -96,7 +96,7 @@
             {% elif profile_code == "people_roster" %}
               <td>{{ row.source_row }}</td><td>{{ row.action }}</td><td>{{ row.national_id }}</td><td>{{ row.first_name }}</td><td>{{ row.last_name }}</td><td>{{ row.company_code }}</td>
             {% elif profile_code == "claims" %}
-              <td>{{ row.source_row }}</td><td>{{ row.source_claim_number }}</td><td>{{ row.patient_name }}</td><td>{{ row.national_id }}</td>
+              <td>{{ row.source_file_row }}</td><td>{{ row.source_claim_number }}</td><td>{{ row.patient_name }}</td><td>{{ row.national_id }}</td>
               <td>{{ row.primary_insured_name }}</td><td>{{ row.primary_national_id }}</td><td>{{ row.service_type }}</td><td>{{ row.service_date }}</td>
               <td>{{ row.requested_amount }}</td><td>{{ row.assessed_amount }}</td><td>{{ row.payable_amount }}</td><td>{{ row.source_status }}</td>
             {% elif profile_code == "assets" %}
