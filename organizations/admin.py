@@ -15,9 +15,9 @@ from .models import (
 
 @admin.register(Company)
 class CompanyAdmin(admin.ModelAdmin):
-    list_display = ("code", "name", "parent", "is_parent", "is_active")
-    list_filter = ("is_parent", "is_active")
-    search_fields = ("code", "name", "parent__name")
+    list_display = ("code", "policyholder_code", "name", "parent", "is_parent", "is_active", "is_import_pending")
+    list_filter = ("is_parent", "is_active", "is_import_pending")
+    search_fields = ("code", "policyholder_code", "name", "parent__name")
     ordering = ("name", "code")
     list_select_related = ("parent",)
 
@@ -44,9 +44,10 @@ class CompanyAdmin(admin.ModelAdmin):
         if change:
             previous = Company.objects.get(pk=obj.pk)
             before = {
-                "code": previous.code, "name": previous.name,
-                "parent_id": previous.parent_id, "is_parent": previous.is_parent,
-                "is_active": previous.is_active,
+                "code": previous.code, "policyholder_code": previous.policyholder_code,
+                "name": previous.name, "parent_id": previous.parent_id,
+                "is_parent": previous.is_parent, "is_active": previous.is_active,
+                "is_import_pending": previous.is_import_pending,
             }
         super().save_model(request, obj, form, change)
         record_event(
@@ -55,9 +56,10 @@ class CompanyAdmin(admin.ModelAdmin):
             obj=obj, summary="ثبت یا تغییر اطلاعات پایه شرکت",
             before_data=before,
             after_data={
-                "code": obj.code, "name": obj.name,
-                "parent_id": obj.parent_id, "is_parent": obj.is_parent,
-                "is_active": obj.is_active,
+                "code": obj.code, "policyholder_code": obj.policyholder_code,
+                "name": obj.name, "parent_id": obj.parent_id,
+                "is_parent": obj.is_parent, "is_active": obj.is_active,
+                "is_import_pending": obj.is_import_pending,
             },
             request=request,
         )
