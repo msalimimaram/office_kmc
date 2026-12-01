@@ -383,6 +383,18 @@ def _roster_company_from_cell(
         companies_by_policyholder_code.setdefault(external_code, []).append(company)
         companies_by_id[company.pk] = company
 
+    # Keep a per-preview reservation in memory as well. This prevents two
+    # rows in the same workbook from assigning different insurer codes to one
+    # existing company whose policyholder_code is not persisted until approval.
+    staged_code = getattr(company, "_roster_pending_policyholder_code", "")
+    if staged_code and staged_code != external_code:
+        raise ValueError(
+            f"ردیف {row_number}: نام شرکت «{company_name}» در همین فایل با بیش از یک کد بیمه‌گذار آمده است."
+        )
+    company._roster_pending_policyholder_code = external_code
+    companies_by_policyholder_code.setdefault(external_code, [])
+    if not any(item.pk == company.pk for item in companies_by_policyholder_code[external_code]):
+        companies_by_policyholder_code[external_code].append(company)
     return company, company_name, external_code
 
 
