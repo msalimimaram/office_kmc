@@ -203,7 +203,9 @@ class PersonDataIssueAssignmentForm(forms.Form):
         representative_ids = active_assignments.filter(
             role=RoleAssignment.Role.SUBSIDIARY_REP,
             company_id=company_id,
-        ).values_list("user_id", flat=True) if company_id else []
+        ).values_list("user_id", flat=True) if (
+            company_id and Company.objects.filter(pk=company_id, is_active=True).exists()
+        ) else []
         self.fields["assigned_to"].queryset = User.objects.filter(
             is_active=True,
         ).filter(
@@ -247,7 +249,7 @@ class PersonDataIssueCompletionForm(forms.Form):
         if self.issue.field_name == PersonDataIssue.Field.MOBILE:
             mobile = "".join(
                 char for char in str(value).translate(digit_translation)
-                if char.isdigit()
+                if char in "0123456789"
             )
             if len(mobile) != 11 or not mobile.startswith("09"):
                 raise forms.ValidationError("شماره همراه باید ۱۱ رقم و با 09 آغاز شود.")
