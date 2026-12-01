@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}تکمیل اطلاعات بیمه‌شده{% endblock %}
+{% block page_heading %}تکمیل اطلاعات ارجاع‌شده{% endblock %}
+{% block content %}
+<section class="page-header">
+  <div>
+    <p class="eyebrow">وظیفه ارجاع‌شده</p>
+    <h1>تکمیل {{ issue.get_field_name_display }}</h1>
+    <p class="muted">برای ادامه کار در سامانه، مقدار صحیح این فیلد را وارد و ثبت کنید.</p>
+  </div>
+</section>
+<div class="card">
+  <dl class="detail-grid">
+    <div><dt>نام بیمه‌شده</dt><dd>{{ issue.person.first_name }} {{ issue.person.last_name }}</dd></div>
+    <div><dt>کد ملی</dt><dd>{{ issue.person.national_id }}</dd></div>
+    <div><dt>شرکت</dt><dd>{{ issue.person.company.name|default:"—" }}</dd></div>
+    <div><dt>فیلد موردنیاز</dt><dd>{{ issue.get_field_name_display }}</dd></div>
+  </dl>
+  <form method="post" class="form-stack">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="form-field">
+      {{ form.value.label_tag }}
+      {{ form.value }}
+      {{ form.value.errors }}
+      {% if issue.field_name == "birth_date" %}<small>تاریخ را با انتخابگر تاریخ وارد کنید.</small>{% endif %}
+      {% if issue.field_name == "mobile" %}<small>شماره همراه باید ۱۱ رقم و با 09 آغاز شود.</small>{% endif %}
+      {% if issue.field_name == "iban" %}<small>شماره شبا باید با IR و ۲۴ رقم ادامه یابد و رقم کنترلی معتبر داشته باشد.</small>{% endif %}
+    </div>
+    <button class="button button-primary" type="submit">ثبت اطلاعات صحیح</button>
+  </form>
+</div>
+{% endblock %}
