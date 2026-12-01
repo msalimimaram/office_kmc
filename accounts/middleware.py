@@ -95,7 +95,9 @@ class RequireAssignedPersonDataCompletionMiddleware:
                     issue = PersonDataIssue.objects.filter(
                         assigned_to=user,
                         status=PersonDataIssue.Status.ASSIGNED,
-                    ).order_by("created_at", "pk").first()
+                    ).select_related("person").order_by("created_at", "pk").first()
                     if issue:
-                        return redirect("person_data_issue_complete", pk=issue.pk)
+                        from organizations.services import is_current_person_data_issue_assignee
+                        if is_current_person_data_issue_assignee(user, issue):
+                            return redirect("person_data_issue_complete", pk=issue.pk)
         return self.get_response(request)
