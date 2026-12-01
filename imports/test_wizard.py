@@ -708,6 +708,7 @@ class InsurerFormatRosterImportTests(TestCase):
         batch = ImportBatch.objects.get(source_type="insured_roster")
         self.assertEqual(batch.status, ImportBatch.Status.VALIDATED)
         self.assertEqual(batch.column_mapping.get("layout"), "insurer_roster_A_AF")
+        self.assertEqual(batch.column_mapping.get("_header_row"), 1)
         notices = [str(message) for message in response.wsgi_request._messages]
         self.assertTrue(any("پیش‌نمایش آن ذخیره شد" in notice for notice in notices), notices)
 
@@ -842,6 +843,7 @@ class InsurerFormatRosterImportTests(TestCase):
         self.assertEqual(batch.valid_rows, 2)
         self.assertEqual(batch.invalid_rows, 0)
         self.assertEqual(batch.column_mapping.get("layout"), "insurer_claims_A_O")
+        self.assertEqual(batch.column_mapping.get("_header_row"), 1)
         self.assertEqual(batch.preview_data[0]["status"], Claim.Status.PAID)
         self.assertEqual(batch.preview_data[0]["paid_amount"], "9660000")
         self.assertEqual(batch.preview_data[1]["status"], Claim.Status.APPROVED)
