@@ -12,31 +12,32 @@ def create_existing_person_data_issues(apps, schema_editor):
         "۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789"
     )
     for person in Person.objects.filter(is_active=True).only(
-        "id", "birth_date", "mobile", "iban"
+        "id", "birth_date", "mobile", "iban", "relationship", "employee_id"
     ).iterator(chunk_size=2000):
         missing = []
         if not person.birth_date:
             missing.append("birth_date")
-        mobile = "".join(
-            char for char in str(person.mobile or "").translate(digit_translation)
-            if char.isdigit()
-        )
-        if len(mobile) != 11 or not mobile.startswith("09"):
-            missing.append("mobile")
-        iban = str(person.iban or "").translate(digit_translation).replace(" ", "").upper()
-        valid_iban = bool(re.fullmatch(r"IR[0-9]{24}", iban))
-        if valid_iban:
-            rearranged = iban[4:] + iban[:4]
-            numeric = "".join(
-                str(ord(char) - 55) if char.isalpha() else char
-                for char in rearranged
+        if person.relationship == "employee" and not person.employee_id:
+            mobile = "".join(
+                char for char in str(person.mobile or "").translate(digit_translation)
+                if char in "0123456789"
             )
-            remainder = 0
-            for digit in numeric:
-                remainder = (remainder * 10 + int(digit)) % 97
-            valid_iban = remainder == 1
-        if not valid_iban:
-            missing.append("iban")
+            if len(mobile) != 11 or not mobile.startswith("09"):
+                missing.append("mobile")
+            iban = str(person.iban or "").translate(digit_translation).replace(" ", "").upper()
+            valid_iban = bool(re.fullmatch(r"IR[0-9]{24}", iban))
+            if valid_iban:
+                rearranged = iban[4:] + iban[:4]
+                numeric = "".join(
+                    str(ord(char) - 55) if char.isalpha() else char
+                    for char in rearranged
+                )
+                remainder = 0
+                for digit in numeric:
+                    remainder = (remainder * 10 + int(digit)) % 97
+                valid_iban = remainder == 1
+            if not valid_iban:
+                missing.append("iban")
         for field_name in missing:
             pending.append(Issue(
                 person_id=person.pk,
