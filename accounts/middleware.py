@@ -66,3 +66,33 @@ class RestrictAdminAccessMiddleware:
                     "دسترسی به پنل مدیریت فقط برای مدیر سامانه یا رئیس اداره بیمه مجاز است."
                 )
         return self.get_response(request)
+
+
+class RequireAssignedPersonDataCompletionMiddleware:
+    """Restrict assigned staff to their outstanding person-data correction tasks."""
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        user = getattr(request, "user", None)
+        if user is not None and user.is_authenticated:
+            from accounts.access import has_role
+            from accounts.models import RoleAssignment
+            from organizations.models import PersonDataIssue
+
+            # System administrators retain full operational access.
+            if not has_role(user, RoleAssignment.Role.SYSTEM_ADMIN):
+                allowed_prefixes = (
+                    "/organizations/data-issues/",
+                    "/accounts/logout/",
+                    "/accounts/password-change/",
+                    "/static/",
+                )
+                if not request.path_info.startswith(allowed_prefixes):
+                    issue = PersonDataIssue.objects.filter(
+                        assigned_to=user,
+                        status=PersonDataIssue.Status.ASSIGNED,
+                    ).order_by("created_at", "pk").first()
+                    if issue:
+                        return redirect("person_data_issue_complete", pk=issue.pk)
+        return self.get_response(request)
