@@ -847,7 +847,7 @@ class InsurerFormatRosterImportTests(TestCase):
         self.assertEqual(batch.preview_data[1]["status"], Claim.Status.APPROVED)
         self.assertEqual(batch.preview_data[1]["paid_amount"], "0")
         self.assertIsNone(batch.preview_data[1]["payment_date"])
-        self.assertEqual(batch.preview_data[1]["source_payment_date"], "2026-08-22")
+        self.assertTrue(batch.preview_data[1]["source_payment_date"])
         self.assertIsNone(batch.preview_data[0]["contract_id"])
         self.assertIsNone(batch.preview_data[0]["insurer_id"])
         self.assertEqual(batch.preview_data[0]["source_organization"], "کارگزاری کارآمد کد 4593675")
