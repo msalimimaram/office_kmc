@@ -462,7 +462,11 @@ def _preview_insured_roster(user, upload, header_row):
             if not any(value not in (None, "") for value in row):
                 continue
             try:
-                cells = list(row)
+                if any(value not in (None, "") for value in row[32:]):
+                    raise ValueError(
+                        f"ردیف {row_number}: قالب فهرست بیمه‌شدگان فقط تا ستون AF است؛ داده اضافی پذیرفته نمی‌شود."
+                    )
+                cells = list(row[:32])
                 raw = {key: cells[index] if index < len(cells) else None
                        for key, index in INSURED_ROSTER_COLUMNS.items()}
                 company, company_name, policyholder_code = _roster_company_from_cell(
@@ -572,7 +576,7 @@ def _preview_insured_roster(user, upload, header_row):
                     "coverage_start": coverage_start.isoformat(),
                     "coverage_end": coverage_end.isoformat(),
                     "has_active_roster": has_active_roster, "source_data": payload,
-                    "source_fields": source_fields, "premium_amount": str(premium),
+                    "premium_amount": str(premium),
                     "policy_number": policy_number,
                     "endorsement_number": source_fields["endorsement_number"],
                 })
@@ -710,7 +714,7 @@ def _preview_insured_roster(user, upload, header_row):
                         person.pk, item["policy_number"], item["endorsement_number"]
                     )
                     before, changes = _roster_changes(
-                        person, item["source_fields"],
+                        person, item["source_data"]["fields"],
                         previous_source_fields=latest_source_fields.get(source_key, {}),
                     )
                     item["person_before"], item["changes"] = before, changes
@@ -938,6 +942,7 @@ def _preview_insurer_claims(user, upload, header_row):
             raise ValueError("ردیف عنوان ستون‌های فایل خسارت خالی است.")
 
         expected_headers = {
+            0: "ردیف",
             1: "شماره پرونده",
             2: "کد ملی بیمار",
             3: "نام بیمار",
@@ -972,6 +977,10 @@ def _preview_insurer_claims(user, upload, header_row):
             if not any(value not in (None, "") for value in row):
                 continue
             try:
+                if any(value not in (None, "") for value in row[15:]):
+                    raise ValueError(
+                        f"ردیف {row_number}: قالب ثابت خسارت‌ها فقط تا ستون O است؛ داده اضافی پذیرفته نمی‌شود."
+                    )
                 cells = list(row[:15])
                 if len(cells) < 15:
                     cells.extend([None] * (15 - len(cells)))
@@ -1678,7 +1687,10 @@ def profile_import(request, profile):
                     if batch.status == ImportBatch.Status.VALIDATED:
                         messages.success(
                             request,
-                            f"فایل با موفقیت دریافت و پیش‌نمایش آن ذخیره شد؛ {batch.valid_rows} ردیف معتبر است. برای ثبت نهایی، دکمه تأیید را بزنید.",
+                            (
+                                f"فایل با موفقیت دریافت و پیش‌نمایش آن ذخیره شد؛ {batch.valid_rows} ردیف معتبر است. "
+                                f"نمونه {min(batch.valid_rows, MAX_PREVIEW_ROWS)} ردیف اول نمایش داده می‌شود. برای ثبت نهایی، دکمه تأیید را بزنید."
+                            ),
                         )
                     else:
                         messages.warning(
@@ -1686,7 +1698,7 @@ def profile_import(request, profile):
                             f"پیش‌نمایش ذخیره شد، اما فایل {batch.invalid_rows} خطا دارد و تا اصلاح همه ردیف‌ها ثبت نهایی نمی‌شود.",
                         )
                     preview_rows = []
-                    for item in valid_rows:
+                    for item in valid_rows[:MAX_PREVIEW_ROWS]:
                         display_item = dict(item)
                         display_item["change_items"] = [
                             {"key": key, "label": INSURED_ROSTER_FIELD_LABELS.get(key, key),
@@ -1699,7 +1711,7 @@ def profile_import(request, profile):
                     if profile == "claims":
                         messages.success(
                             request,
-                            f"فایل خسارت‌ها پردازش شد؛ {batch.valid_rows} قلم هزینه آماده ثبت است و {batch.invalid_rows} ردیف نیازمند بررسی دارد.",
+                            f"فایل خسارت‌ها پردازش شد؛ {batch.valid_rows} قلم هزینه آماده ثبت است و {batch.invalid_rows} ردیف نیازمند بررسی دارد. نمونه ۳۰ ردیف اول نمایش داده می‌شود.",
                         )
             except (ValueError, ValidationError) as exc:
                 form.add_error("file", str(exc))
