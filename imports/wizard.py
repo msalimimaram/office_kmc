@@ -1747,7 +1747,7 @@ def profile_import(request, profile):
                             f"فایل خسارت‌ها بررسی شد؛ {batch.valid_rows} قلم هزینه معتبر و "
                             f"{batch.invalid_rows} ردیف نیازمند اصلاح است. نمونه حداکثر ۳۰ ردیف اول نمایش داده می‌شود."
                         )
-                        if batch.valid_rows:
+                        if batch.valid_rows and not batch.invalid_rows:
                             messages.success(request, notice)
                         else:
                             messages.warning(request, notice)
