@@ -573,7 +573,10 @@ def _preview_insured_roster(user, upload, header_row):
                     raise ValueError(f"ردیف {row_number}: کد بیمه‌شده اصلی در ردیف اصلی باید با کد خود فرد یکسان باشد.")
                 if relationship != Person.Relationship.EMPLOYEE and primary_code == member_code:
                     raise ValueError(f"ردیف {row_number}: فرد فرعی نمی‌تواند کد بیمه‌شده اصلی خودش را داشته باشد.")
+                raw_mobile = _roster_text(raw["mobile"])
                 mobile = normalize_mobile(raw["mobile"])
+                if raw_mobile and (len(mobile) != 11 or not mobile.startswith("09")):
+                    raise ValueError(f"ردیف {row_number}: شماره همراه واردشده معتبر نیست؛ مقدار خالی برای تکمیل بعدی پذیرفته می‌شود.")
                 # The actual source file has no employment-termination column.
                 # Coverage expiry alone must never be treated as employment termination.
                 has_active_roster = coverage_start <= today <= coverage_end
