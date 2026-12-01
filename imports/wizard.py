@@ -1492,7 +1492,14 @@ def import_center(request):
             profiles.append({"code": code, **profile})
     if not profiles:
         raise PermissionDenied
-    return render(request, "imports/import_center.html", {"profiles": profiles})
+    primary_codes = {"insured_roster", "claims"}
+    primary_profiles = [item for item in profiles if item["code"] in primary_codes]
+    other_profiles = [item for item in profiles if item["code"] not in primary_codes]
+    return render(request, "imports/import_center.html", {
+        "profiles": profiles,
+        "primary_profiles": primary_profiles,
+        "other_profiles": other_profiles,
+    })
 
 
 @login_required
@@ -1516,8 +1523,7 @@ def download_profile_template(request, profile):
     workbook = Workbook()
     sheet = workbook.active
     sheet.title = "نمونه ورود"
-    headers = [field[0] for field in spec["fields"]]
-    labels = [field[1] for field in spec["fields"]]
+    headers = spec.get("source_headers") or [field[0] for field in spec["fields"]]
     sheet.append(headers)
     for example in spec["sample"]:
         sheet.append(example)
@@ -1561,11 +1567,14 @@ def profile_import(request, profile):
         is_staff_user = _staff(request.user)
         if not representative_ids and not is_staff_user:
             raise PermissionDenied
-    form = (
-        FixedInsuredRosterImportForm(request.POST or None, request.FILES or None)
-        if profile == "insured_roster"
-        else FlexibleExcelImportForm(request.POST or None, request.FILES or None, profile=spec)
-    )
+    if profile == "insured_roster":
+        form = FixedInsuredRosterImportForm(request.POST or None, request.FILES or None)
+    elif profile == "claims":
+        form = FixedInsurerClaimsImportForm(request.POST or None, request.FILES or None)
+    else:
+        form = FlexibleExcelImportForm(
+            request.POST or None, request.FILES or None, profile=spec
+        )
     batch = None
     errors = []
     preview_rows = []
@@ -1587,12 +1596,14 @@ def profile_import(request, profile):
                     valid_rows, errors = _preview_insured_roster(
                         request.user, upload, form.cleaned_data["header_row"]
                     )
+                elif profile == "claims":
+                    valid_rows, errors = _preview_insurer_claims(
+                        request.user, upload, form.cleaned_data["header_row"]
+                    )
                 else:
                     mapped_rows = _mapped_rows(upload, mapping, form.cleaned_data["header_row"])
                     if profile == "people_roster":
                         valid_rows, errors = _preview_people(request.user, mapped_rows)
-                    elif profile == "claims":
-                        valid_rows, errors = _preview_claims(request.user, mapped_rows)
                     elif profile == "assets":
                         valid_rows, errors = _preview_assets(request.user, mapped_rows)
                     else:
@@ -1637,6 +1648,11 @@ def profile_import(request, profile):
                         preview_rows.append(display_item)
                 else:
                     preview_rows = valid_rows[:MAX_PREVIEW_ROWS]
+                    if profile == "claims":
+                        messages.success(
+                            request,
+                            f"فایل خسارت‌ها پردازش شد؛ {batch.valid_rows} قلم هزینه آماده ثبت است و {batch.invalid_rows} ردیف نیازمند بررسی دارد.",
+                        )
             except (ValueError, ValidationError) as exc:
                 form.add_error("file", str(exc))
                 messages.error(request, f"فایل پردازش نشد و هیچ پیش‌نمایشی ذخیره نشد: {exc}")
