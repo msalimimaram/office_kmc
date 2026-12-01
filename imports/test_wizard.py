@@ -8,6 +8,7 @@ from django.urls import reverse
 from openpyxl import Workbook
 
 from assets.models import AssetPolicyPeriod, AssetValuation, InsuredAsset, Vehicle
+from claims.models import Claim, ClaimPayment
 from insurance.models import Contract, Insurer, InsuranceLine
 from accounts.models import RoleAssignment, User
 from imports.models import ImportBatch, InsuredRosterRecord
@@ -737,3 +738,195 @@ class InsurerFormatRosterImportTests(TestCase):
         self.assertEqual(batch.valid_rows, 0)
         self.assertEqual(batch.invalid_rows, 2_001)
         self.assertNotIn("حداکثر ۲۰۰۰ ردیف", batch.result_report)
+
+    def _claims_headers(self):
+        return [
+            "ردیف", "شماره پرونده", "کد ملی بیمار", "نام بیمار",
+            "نام بیمه شده اصلی", "کد ملی بیمه شده اصلی", "گروه هزینه",
+            "تاریخ ثبت هزینه", "تاریخ هزینه", "نام بیمه گذار/ مرکز درمانی",
+            "تاریخ پرداخت", "مبلغ اظهار شده", "مبلغ تائید شده",
+            "مبلغ پرداختی", "وضعیت",
+        ]
+
+    def _claims_row(
+        self, *, patient_id="0012345678", primary_id="0012345678",
+        claim_number="8347496", service_type="انواع ویزیت",
+        source_status="پرداخت", payment_date="1405/05/31",
+        requested="12880000", assessed="9660000", payable="9660000",
+        source_org="کارگزاری کارآمد کد 4593675",
+    ):
+        return [
+            1, claim_number, patient_id, "نام بیمار نمونه",
+            "نام بیمه‌شده اصلی نمونه", primary_id, service_type,
+            "1405/05/16", "1405/04/29", source_org, payment_date,
+            requested, assessed, payable, source_status,
+        ]
+
+    def _claims_upload(self, rows, name="insurer-claims.xlsx"):
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.title = "کارگزاری کارآمد"
+        sheet.append(self._claims_headers())
+        for row in rows:
+            sheet.append(row)
+        buffer = BytesIO()
+        workbook.save(buffer)
+        workbook.close()
+        return SimpleUploadedFile(
+            name,
+            buffer.getvalue(),
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+
+    def _upload_claims_rows(self, rows):
+        response = self.client.post(
+            reverse("profile_import", args=["claims"]),
+            {"header_row": "1", "file": self._claims_upload(rows)},
+        )
+        self.assertEqual(response.status_code, 200)
+        batches = ImportBatch.objects.filter(source_type="claims")
+        if not batches.exists():
+            form = response.context.get("form")
+            form_errors = form.errors.as_text() if form else "فرم در context پاسخ موجود نیست."
+            self.fail(
+                "پیش‌نمایش فایل خسارت هیچ ImportBatch ایجاد نکرد. "
+                f"خطاهای فرم: {form_errors or 'ندارد'}؛ "
+                f"خطاهای پیش‌نمایش: {response.context.get('errors', [])}"
+            )
+        return batches.latest("created_at"), response
+
+    def _create_claim_people(self):
+        primary = Person.objects.create(
+            company=self.company,
+            national_id="0012345701",
+            first_name="علی",
+            last_name="نمونه",
+            birth_date=date(1988, 5, 12),
+            relationship=Person.Relationship.EMPLOYEE,
+        )
+        dependent = Person.objects.create(
+            company=self.company,
+            national_id="0012345702",
+            first_name="سارا",
+            last_name="نمونه",
+            birth_date=date(2010, 7, 4),
+            relationship=Person.Relationship.CHILD,
+            employee=primary,
+        )
+        return primary, dependent
+
+    def test_claims_upload_uses_fixed_fifteen_columns_and_accepts_repeated_case_number(self):
+        primary, dependent = self._create_claim_people()
+        response = self.client.get(reverse("profile_import", args=["claims"]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(set(response.context["form"].fields), {"file", "header_row"})
+
+        rows = [
+            self._claims_row(
+                patient_id=primary.national_id,
+                primary_id=primary.national_id,
+                service_type="انواع ویزیت",
+                source_status="پرداخت",
+            ),
+            self._claims_row(
+                patient_id=dependent.national_id,
+                primary_id=primary.national_id,
+                service_type="انواع دارو",
+                source_status="در دست پرداخت",
+                payment_date="1405/05/31",
+            ),
+        ]
+        batch, response = self._upload_claims_rows(rows)
+        self.assertEqual(batch.status, ImportBatch.Status.VALIDATED)
+        self.assertEqual(batch.total_rows, 2)
+        self.assertEqual(batch.valid_rows, 2)
+        self.assertEqual(batch.invalid_rows, 0)
+        self.assertEqual(batch.column_mapping.get("layout"), "insurer_claims_A_O")
+        self.assertEqual(batch.preview_data[0]["status"], Claim.Status.PAID)
+        self.assertEqual(batch.preview_data[0]["paid_amount"], "9660000")
+        self.assertEqual(batch.preview_data[1]["status"], Claim.Status.APPROVED)
+        self.assertEqual(batch.preview_data[1]["paid_amount"], "0")
+        self.assertIsNone(batch.preview_data[1]["payment_date"])
+        self.assertEqual(batch.preview_data[1]["source_payment_date"], "2026-08-22")
+        self.assertIsNone(batch.preview_data[0]["contract_id"])
+        self.assertIsNone(batch.preview_data[0]["insurer_id"])
+        self.assertEqual(batch.preview_data[0]["source_organization"], "کارگزاری کارآمد کد 4593675")
+        notices = [str(message) for message in response.wsgi_request._messages]
+        self.assertTrue(any("۲ ردیف معتبر" in notice for notice in notices), notices)
+
+    def test_claims_confirmation_records_only_paid_rows_in_the_payment_ledger(self):
+        primary, dependent = self._create_claim_people()
+        rows = [
+            self._claims_row(
+                patient_id=primary.national_id,
+                primary_id=primary.national_id,
+                service_type="انواع ویزیت",
+                source_status="پرداخت",
+            ),
+            self._claims_row(
+                patient_id=dependent.national_id,
+                primary_id=primary.national_id,
+                service_type="انواع دارو",
+                source_status="در دست پرداخت",
+                payment_date="1405/05/31",
+            ),
+        ]
+        batch, _ = self._upload_claims_rows(rows)
+        self.assertEqual(batch.valid_rows, 2)
+
+        reviewer = User.objects.create_user(
+            username="0000000092",
+            password="Already-Changed-Reviewer-Password-2026!",
+            national_id="0000000092",
+            mobile="09120000092",
+            must_change_password=False,
+        )
+        RoleAssignment.objects.create(
+            user=reviewer,
+            role=RoleAssignment.Role.SYSTEM_ADMIN,
+            reason="تأیید مستقل ورود فایل خسارت در آزمون",
+        )
+        self.client.force_login(reviewer)
+        response = self.client.post(
+            reverse("profile_import_confirm", args=[batch.pk]),
+            {"review_note": "تأیید آزمون ورود فایل ثابت خسارت"},
+        )
+        self.assertEqual(response.status_code, 302)
+        batch.refresh_from_db()
+        self.assertEqual(batch.status, ImportBatch.Status.PROCESSED)
+
+        claims = list(Claim.objects.filter(source_claim_number="8347496").order_by("service_type"))
+        self.assertEqual(len(claims), 2)
+        paid_claim = next(claim for claim in claims if claim.service_type == "انواع ویزیت")
+        pending_claim = next(claim for claim in claims if claim.service_type == "انواع دارو")
+        self.assertEqual(paid_claim.status, Claim.Status.PAID)
+        self.assertEqual(paid_claim.paid_amount, paid_claim.payable_amount)
+        self.assertIsNotNone(paid_claim.payment_date)
+        self.assertEqual(pending_claim.status, Claim.Status.APPROVED)
+        self.assertEqual(pending_claim.paid_amount, 0)
+        self.assertIsNone(pending_claim.payment_date)
+        self.assertEqual(ClaimPayment.objects.filter(claim=paid_claim).count(), 1)
+        self.assertEqual(ClaimPayment.objects.filter(claim=pending_claim).count(), 0)
+        self.assertTrue(paid_claim.source_reference.startswith("ExcelClaims:v1:"))
+        self.assertIn(batch.batch_number, paid_claim.source_reference)
+
+    def test_claims_import_rejects_exact_duplicate_expense_rows_but_not_repeated_case_numbers(self):
+        primary, _ = self._create_claim_people()
+        row = self._claims_row(
+            patient_id=primary.national_id,
+            primary_id=primary.national_id,
+            source_status="در دست پرداخت",
+            payment_date="",
+        )
+        distinct_line = self._claims_row(
+            patient_id=primary.national_id,
+            primary_id=primary.national_id,
+            service_type="انواع دارو",
+            source_status="در دست پرداخت",
+            payment_date="",
+        )
+        batch, _ = self._upload_claims_rows([row, distinct_line, row])
+        self.assertEqual(batch.total_rows, 3)
+        self.assertEqual(batch.valid_rows, 2)
+        self.assertEqual(batch.invalid_rows, 1)
+        self.assertIn("عیناً", batch.result_report)
