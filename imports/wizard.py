@@ -399,13 +399,17 @@ def _roster_company_from_cell(
 
 
 def _roster_birth_date(year, month, day, row_number):
+    raw_parts = [_roster_text(year), _roster_text(month), _roster_text(day)]
+    # Missing or partially supplied components become a completion task.
+    if not all(raw_parts):
+        return None
     try:
-        parts = [int(_roster_text(year)), int(_roster_text(month)), int(_roster_text(day))]
+        parts = [int(value) for value in raw_parts]
         if not (1300 <= parts[0] <= 1499 and 1 <= parts[1] <= 12 and 1 <= parts[2] <= 31):
             raise ValueError
         return jdatetime.date(*parts).togregorian()
     except (TypeError, ValueError):
-        raise ValueError(f"ردیف {row_number}: سال، ماه و روز تولد باید یک تاریخ شمسی معتبر تشکیل دهند.")
+        raise ValueError(f"ردیف {row_number}: تاریخ تولد واردشده معتبر نیست.")
 
 
 def _roster_relationship(value, insured_type, row_number):
@@ -459,6 +463,9 @@ def _roster_changes(person, source, *, previous_source_fields=None):
     changes = {}
     for field in INSURED_ROSTER_PERSON_FIELDS:
         old_value, new_value = before.get(field), proposed.get(field)
+        # A blank source value must never erase a previously verified value.
+        if new_value in (None, "") and old_value not in (None, ""):
+            continue
         if old_value != new_value:
             changes[field] = {"old": old_value, "new": new_value}
     if previous_source_fields is None:
@@ -469,6 +476,8 @@ def _roster_changes(person, source, *, previous_source_fields=None):
         previous_source_fields = latest.source_data.get("fields", {}) if latest else {}
     for field in INSURED_ROSTER_SOURCE_ONLY_FIELDS:
         old_value, new_value = previous_source_fields.get(field), source.get(field)
+        if new_value in (None, "") and old_value not in (None, ""):
+            continue
         if old_value != new_value:
             changes[field] = {"old": old_value, "new": new_value}
     return before, changes
@@ -550,7 +559,7 @@ def _preview_insured_roster(user, upload, header_row):
                 if not first_name or not last_name:
                     raise ValueError(f"ردیف {row_number}: نام و نام خانوادگی الزامی است.")
                 birth_date = _roster_birth_date(raw["birth_year"], raw["birth_month"], raw["birth_day"], row_number)
-                if birth_date > today:
+                if birth_date and birth_date > today:
                     raise ValueError(f"ردیف {row_number}: تاریخ تولد نمی‌تواند در آینده باشد.")
                 coverage_start = _parse_date(raw["coverage_start"], row_number, "coverage_start")
                 coverage_end = _parse_date(raw["coverage_end"], row_number, "coverage_end")
@@ -568,9 +577,8 @@ def _preview_insured_roster(user, upload, header_row):
                 # The actual source file has no employment-termination column.
                 # Coverage expiry alone must never be treated as employment termination.
                 has_active_roster = coverage_start <= today <= coverage_end
-                if relationship == Person.Relationship.EMPLOYEE and has_active_roster:
-                    if len(mobile) != 11 or not mobile.startswith("09"):
-                        raise ValueError(f"ردیف {row_number}: برای بیمه‌شده اصلی دارای پوشش جاری، شماره همراه معتبر الزامی است.")
+                # Missing or invalid mobile values are tracked as completion tasks
+                # after approval instead of invalidating the complete roster batch.
                 iban = _roster_text(raw["iban"]).replace(" ", "").upper()
                 if iban and not re.fullmatch(r"IR[0-9]{24}", iban):
                     raise ValueError(f"ردیف {row_number}: شماره شبا باید با IR و ۲۴ رقم ادامه یابد.")
@@ -595,7 +603,7 @@ def _preview_insured_roster(user, upload, header_row):
                     "bank_account_number": _roster_identifier(raw["bank_account_number"]),
                     "first_name": first_name, "last_name": last_name,
                     "father_name": _roster_text(raw["father_name"]), "relationship": relationship,
-                    "birth_date": birth_date.isoformat(), "gender": gender,
+                    "birth_date": birth_date.isoformat() if birth_date else None, "gender": gender,
                     "identity_number": _roster_identifier(raw["identity_number"]),
                     "family_size": family_size, "national_id": national_id,
                     "place_of_issue": _roster_text(raw["place_of_issue"]),
@@ -642,7 +650,7 @@ def _preview_insured_roster(user, upload, header_row):
                     "company_is_import_pending": company.is_import_pending,
                     "national_id": national_id, "member_code": member_code,
                     "primary_member_code": primary_code, "relationship": relationship,
-                    "birth_date": birth_date.isoformat(),
+                    "birth_date": birth_date.isoformat() if birth_date else None,
                     "coverage_start": coverage_start.isoformat(),
                     "coverage_end": coverage_end.isoformat(),
                     "has_active_roster": has_active_roster, "source_data": payload,
@@ -2082,7 +2090,8 @@ def _process_insured_roster_batch(batch, reviewer, post_data):
             raise ValidationError(f"ردیف {row['source_row']}: کد ملی پس از پیش‌نمایش توسط عملیات دیگری ثبت شده است.")
         source = row["source_data"]["fields"]
         person_data = _insured_roster_person_data(source)
-        person_data["birth_date"] = date.fromisoformat(person_data["birth_date"])
+        if person_data["birth_date"]:
+            person_data["birth_date"] = date.fromisoformat(person_data["birth_date"])
         has_active_roster = row["person_has_active_roster"]
         person = Person.objects.create(
             company=company, national_id=row["national_id"],
@@ -2101,9 +2110,10 @@ def _process_insured_roster_batch(batch, reviewer, post_data):
                 source_reference=batch.batch_number,
                 created_by=batch.uploaded_by, approved_by=reviewer,
             )
-            provision_insured_person_account(
-                person, company=company, actor=reviewer, source_reference=batch.batch_number,
-            )
+            if len(person.mobile or "") == 11 and person.mobile.startswith("09"):
+                provision_insured_person_account(
+                    person, company=company, actor=reviewer, source_reference=batch.batch_number,
+                )
 
     dependent_rows = [
         row for row in rows
@@ -2238,6 +2248,13 @@ def _process_insured_roster_batch(batch, reviewer, post_data):
                 "is_new_person": not row.get("is_existing", False),
             },
             metadata={"batch_number": batch.batch_number},
+        )
+
+    from organizations.services import synchronize_person_data_issues
+    imported_national_ids = {row["national_id"] for row in rows}
+    for person in Person.objects.filter(national_id__in=imported_national_ids).select_related("company"):
+        synchronize_person_data_issues(
+            person, actor=reviewer, source_reference=batch.batch_number,
         )
 
 
