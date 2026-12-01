@@ -610,17 +610,21 @@ def person_data_issue_complete(request, pk):
                 )
                 person = Person.objects.select_for_update().get(pk=issue.person_id)
                 field_name = issue.field_name
+                from organizations.services import missing_person_data_fields
                 old_value = getattr(person, field_name)
-                new_value = form.cleaned_data["value"]
-                setattr(person, field_name, new_value)
-                person.save(update_fields=[field_name, "updated_at"])
+                already_completed = field_name not in missing_person_data_fields(person)
+                new_value = old_value if already_completed else form.cleaned_data["value"]
+                if not already_completed:
+                    setattr(person, field_name, new_value)
+                    person.save(update_fields=[field_name, "updated_at"])
 
-                if field_name == PersonDataIssue.Field.MOBILE and person.user_id:
+                if not already_completed and field_name == PersonDataIssue.Field.MOBILE and person.user_id:
                     linked_user = person.user
                     linked_user.mobile = new_value
                     linked_user.save(update_fields=["mobile"])
                 elif (
-                    field_name == PersonDataIssue.Field.MOBILE
+                    not already_completed
+                    and field_name == PersonDataIssue.Field.MOBILE
                     and person.relationship == Person.Relationship.EMPLOYEE
                     and not person.employee_id
                     and person.is_active and person.is_insured
@@ -658,9 +662,16 @@ def person_data_issue_complete(request, pk):
                     safe_new = f"••••{safe_new[-4:]}" if safe_new else ""
                 record_event(
                     actor=request.user,
-                    action="person_data_issue_completed",
+                    action=(
+                        "person_data_issue_already_completed"
+                        if already_completed else "person_data_issue_completed"
+                    ),
                     obj=issue,
-                    summary=f"نقص {issue.get_field_name_display()} تکمیل و ثبت شد.",
+                    summary=(
+                        f"فیلد {issue.get_field_name_display()} پیش از ثبت این وظیفه تکمیل شده بود."
+                        if already_completed else
+                        f"نقص {issue.get_field_name_display()} تکمیل و ثبت شد."
+                    ),
                     before_data={"person_id": person.pk, "field_name": field_name, "value": safe_old},
                     after_data={"person_id": person.pk, "field_name": field_name, "value": safe_new},
                     request=request,
