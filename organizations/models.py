@@ -103,8 +103,6 @@ class Person(models.Model):
             errors["employee"] = "یک شخص نمی‌تواند کارمند اصلی خودش باشد."
         if self.employee_id and self.relationship == self.Relationship.EMPLOYEE:
             errors["relationship"] = "شخص دارای کارمند اصلی باید نسبت تحت تکفل داشته باشد."
-        if self._state.adding and not self.birth_date:
-            errors["birth_date"] = "تاریخ تولد برای ثبت شخص الزامی است."
         if self.relationship == self.Relationship.EMPLOYEE and self.employee_id:
             errors["employee"] = "بیمه‌شده اصلی نباید به فرد دیگری وابسته باشد."
         if self.employee_id and self.company_id:
@@ -929,3 +927,82 @@ class PersonChangeRequest(models.Model):
 
     def __str__(self):
         return f"{self.person} · {self.get_change_type_display()} · {self.get_status_display()}"
+
+
+class PersonDataIssueQuerySet(models.QuerySet):
+    def delete(self):
+        raise ValidationError("سوابق نقص اطلاعات حذف نمی‌شوند؛ وضعیت آن‌ها باید از مسیر کنترل‌شده تغییر کند.")
+
+
+class PersonDataIssue(models.Model):
+    """A field-level task to complete missing or invalid insured-person data."""
+
+    class Field(models.TextChoices):
+        BIRTH_DATE = "birth_date", "تاریخ تولد"
+        MOBILE = "mobile", "شماره همراه"
+        IBAN = "iban", "شماره شبا"
+
+    class Status(models.TextChoices):
+        OPEN = "open", "جدید و ارجاع‌نشده"
+        ASSIGNED = "assigned", "ارجاع‌شده و در انتظار تکمیل"
+        RESOLVED = "resolved", "تکمیل‌شده"
+
+    objects = PersonDataIssueQuerySet.as_manager()
+
+    person = models.ForeignKey(
+        Person, on_delete=models.PROTECT, related_name="data_issues",
+        verbose_name="بیمه‌شده",
+    )
+    field_name = models.CharField("فیلد ناقص", max_length=24, choices=Field.choices)
+    status = models.CharField("وضعیت", max_length=16, choices=Status.choices, default=Status.OPEN)
+    assigned_to = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="assigned_person_data_issues", verbose_name="مسئول رسیدگی",
+    )
+    assigned_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="assigned_person_data_issues_by_me", verbose_name="ارجاع‌دهنده",
+    )
+    assigned_at = models.DateTimeField("زمان ارجاع", null=True, blank=True)
+    source_reference = models.CharField("مرجع شناسایی نقص", max_length=160, blank=True)
+    previous_value = models.TextField("مقدار پیش از اصلاح", blank=True)
+    resolved_value = models.TextField("مقدار تأییدشده", blank=True)
+    resolved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="resolved_person_data_issues", verbose_name="اصلاح‌کننده",
+    )
+    resolved_at = models.DateTimeField("زمان تکمیل", null=True, blank=True)
+    created_at = models.DateTimeField("زمان شناسایی", auto_now_add=True)
+    updated_at = models.DateTimeField("آخرین تغییر", auto_now=True)
+
+    class Meta:
+        ordering = ("status", "created_at", "pk")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("person", "field_name"),
+                condition=models.Q(status__in=["open", "assigned"]),
+                name="uniq_open_person_data_issue_field",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("status", "assigned_to", "created_at"), name="person_issue_assignee"),
+            models.Index(fields=("person", "status"), name="person_issue_person_state"),
+        ]
+        verbose_name = "نقص اطلاعات بیمه‌شده"
+        verbose_name_plural = "نواقص اطلاعات بیمه‌شدگان"
+
+    def clean(self):
+        super().clean()
+        if self.status == self.Status.ASSIGNED and not self.assigned_to_id:
+            raise ValidationError({"assigned_to": "برای وضعیت ارجاع‌شده، مسئول رسیدگی الزامی است."})
+        if self.status == self.Status.OPEN and self.assigned_to_id:
+            raise ValidationError({"assigned_to": "نقص ارجاع‌نشده نباید مسئول رسیدگی داشته باشد."})
+        if self.status == self.Status.RESOLVED and not self.resolved_at:
+            raise ValidationError({"resolved_at": "زمان تکمیل نقص الزامی است."})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.person} — {self.get_field_name_display()}"
