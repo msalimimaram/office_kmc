@@ -614,6 +614,10 @@ class InsurerFormatRosterImportTests(TestCase):
         self.assertEqual(dependent_person.employee_id, main_person.pk)
         self.assertEqual(main_person.insurance_member_code, "10001")
         self.assertEqual(dependent_person.insurance_member_code, "10002")
+        self.company.refresh_from_db()
+        self.assertEqual(self.company.policyholder_code, "1234567")
+        self.assertTrue(self.company.is_active)
+        self.assertFalse(self.company.is_import_pending)
         self.assertTrue(User.objects.filter(username=main_person.national_id).exists())
         self.assertFalse(User.objects.filter(username=dependent_person.national_id).exists())
         primary_user = User.objects.get(username=main_person.national_id)
@@ -662,6 +666,41 @@ class InsurerFormatRosterImportTests(TestCase):
         self.assertIn("iban", version.rejected_fields)
         self.assertEqual(version.person_before["first_name"], "علی")
         self.assertEqual(version.person_after["first_name"], "نام اصلاح‌شده")
+
+    def test_missing_company_is_staged_inactive_then_created_on_roster_confirmation(self):
+        source_row = self._row(national_id="0012345698")
+        source_row[3] = "شرکت جدید نمونه کد 7654321"
+        batch = self._upload_rows([source_row])
+
+        self.assertEqual(batch.valid_rows, 1)
+        self.assertEqual(batch.invalid_rows, 0)
+        company = Company.objects.get(policyholder_code="7654321")
+        self.assertEqual(company.name, "شرکت جدید نمونه")
+        self.assertNotEqual(company.code, "7654321")
+        self.assertFalse(company.is_active)
+        self.assertTrue(company.is_import_pending)
+        self.assertFalse(Person.objects.filter(national_id="0012345698").exists())
+
+        self._confirm(batch)
+        company.refresh_from_db()
+        self.assertTrue(company.is_active)
+        self.assertFalse(company.is_import_pending)
+        self.assertEqual(company.policyholder_code, "7654321")
+        person = Person.objects.get(national_id="0012345698")
+        self.assertEqual(person.company_id, company.pk)
+
+    def test_policyholder_code_cannot_be_reassigned_to_a_different_company(self):
+        other = Company.objects.create(
+            code="ROSTER-ORG-OTHER", name="شرکت دیگر",
+            policyholder_code="1234567",
+        )
+        row = self._row(national_id="0012345697")
+        batch = self._upload_rows([row])
+        self.assertEqual(batch.valid_rows, 0)
+        self.assertEqual(batch.invalid_rows, 1)
+        self.assertIn("کد بیمه‌گذار", batch.result_report)
+        self.assertFalse(Person.objects.filter(national_id="0012345697").exists())
+        self.assertEqual(other.policyholder_code, "1234567")
 
     def test_existing_person_is_never_reactivated_by_a_roster_import(self):
         person = Person.objects.create(
