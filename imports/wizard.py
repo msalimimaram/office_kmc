@@ -568,7 +568,9 @@ def _preview_insured_roster(user, upload, header_row):
                 if relationship == Person.Relationship.EMPLOYEE:
                     primary_codes[(company.pk, member_code)] = national_id
                 parsed.append({
-                    "source_row": row_number, "company_id": company.pk,
+                    "source_row": row_number,
+                    "source_file_row": _roster_text(raw["row_number"]),
+                    "company_id": company.pk,
                     "company_code": company.code, "company_name": company.name,
                     "national_id": national_id, "member_code": member_code,
                     "primary_member_code": primary_code, "relationship": relationship,
