@@ -880,7 +880,10 @@ def _claim_company_for_service_date(
     roster_records = roster_coverages_by_person.get(primary.pk, [])
     covered = [
         record for record in roster_records
-        if record.coverage_start <= service_date <= record.coverage_end
+        if (
+            record.coverage_start and record.coverage_end
+            and record.coverage_start <= service_date <= record.coverage_end
+        )
     ]
     covered_company_ids = {record.company_id for record in covered}
     if len(covered_company_ids) > 1:
