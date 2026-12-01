@@ -28,14 +28,17 @@ def missing_person_data_fields(person):
     missing = []
     if not person.birth_date:
         missing.append(PersonDataIssue.Field.BIRTH_DATE)
-    mobile = "".join(
-        char for char in str(person.mobile or "").translate(DIGIT_TRANSLATION)
-        if char.isdigit()
-    )
-    if len(mobile) != 11 or not mobile.startswith("09"):
-        missing.append(PersonDataIssue.Field.MOBILE)
-    if not valid_iranian_iban(person.iban):
-        missing.append(PersonDataIssue.Field.IBAN)
+    # Mobile and settlement IBAN are required only for an independent
+    # primary insured person; dependents use the primary person's account.
+    if person.relationship == "employee" and not person.employee_id:
+        mobile = "".join(
+            char for char in str(person.mobile or "").translate(DIGIT_TRANSLATION)
+            if char in "0123456789"
+        )
+        if len(mobile) != 11 or not mobile.startswith("09"):
+            missing.append(PersonDataIssue.Field.MOBILE)
+        if not valid_iranian_iban(person.iban):
+            missing.append(PersonDataIssue.Field.IBAN)
     return missing
 
 
