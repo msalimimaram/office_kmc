@@ -38,6 +38,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "accounts.middleware.RestrictAdminAccessMiddleware",
     "accounts.middleware.RequirePasswordChangeMiddleware",
+    "accounts.middleware.RequireAssignedPersonDataCompletionMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
