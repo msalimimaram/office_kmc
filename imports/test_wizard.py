@@ -768,7 +768,8 @@ class InsurerFormatRosterImportTests(TestCase):
         sheet = workbook.active
         sheet.title = "کارگزاری کارآمد"
         sheet.append(self._claims_headers())
-        for row in rows:
+        for source_row, row in enumerate(rows, start=1):
+            row[0] = source_row
             sheet.append(row)
         buffer = BytesIO()
         workbook.save(buffer)
@@ -853,6 +854,8 @@ class InsurerFormatRosterImportTests(TestCase):
         self.assertIsNone(batch.preview_data[0]["contract_id"])
         self.assertIsNone(batch.preview_data[0]["insurer_id"])
         self.assertEqual(batch.preview_data[0]["source_organization"], "کارگزاری کارآمد کد 4593675")
+        self.assertEqual(batch.preview_data[0]["source_file_row"], "1")
+        self.assertEqual(batch.preview_data[1]["source_file_row"], "2")
         notices = [str(message) for message in response.wsgi_request._messages]
         self.assertTrue(any("۲ ردیف معتبر" in notice for notice in notices), notices)
 
