@@ -946,7 +946,13 @@ class InsurerFormatRosterImportTests(TestCase):
         self.assertEqual(batch.preview_data[0]["source_file_row"], "1")
         self.assertEqual(batch.preview_data[1]["source_file_row"], "2")
         notices = [str(message) for message in response.wsgi_request._messages]
-        self.assertTrue(any("2 قلم هزینه آماده ثبت" in notice for notice in notices), notices)
+        self.assertTrue(
+            any(
+                "2 قلم هزینه معتبر و 0 ردیف نیازمند اصلاح" in notice
+                for notice in notices
+            ),
+            notices,
+        )
 
     def test_claims_confirmation_records_only_paid_rows_in_the_payment_ledger(self):
         primary, dependent = self._create_claim_people()
