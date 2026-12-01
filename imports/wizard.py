@@ -439,7 +439,7 @@ def _preview_insured_roster(user, upload, header_row):
         if not headers:
             raise ValueError("ردیف عنوان ستون‌های فایل خالی است.")
         required_headers = {
-            3: "بیمهگذار", 4: "کدبیمهشده", 7: "کدبیمهشدهاصلی",
+            0: "ردیف", 3: "بیمهگذار", 4: "کدبیمهشده", 7: "کدبیمهشدهاصلی",
             12: "نامبیمهشده", 13: "نامخانوادگیبیمهشده", 15: "نسبت",
             16: "تاریختولد", 18: "ماهتولد", 19: "روزتولد",
             22: "کدملیبیمهشده", 24: "تاریخشروعپوشش",
@@ -1014,7 +1014,7 @@ def _preview_insurer_claims(user, upload, header_row):
                     raise ValueError(f"ردیف {row_number}: نام بیمه‌گذار/مرکز درمانی در منبع خالی است.")
                 if assessed_amount > requested_amount:
                     raise ValueError(f"ردیف {row_number}: مبلغ تأییدشده نمی‌تواند از مبلغ اظهارشده بیشتر باشد.")
-                if assessed_amount and payable_amount > assessed_amount:
+                if payable_amount > assessed_amount:
                     raise ValueError(f"ردیف {row_number}: مبلغ پرداختی/قابل پرداخت نمی‌تواند از مبلغ تأییدشده بیشتر باشد.")
 
                 if normalized_status == _claims_header_normalized("پرداخت"):
