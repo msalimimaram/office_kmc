@@ -1035,6 +1035,7 @@ def _preview_insurer_claims(user, upload, header_row):
 
                 parsed.append({
                     "source_row": row_number,
+                    "source_file_row": _roster_text(cells[0]),
                     "source_claim_number": source_number,
                     "national_id": national_id,
                     "primary_national_id": primary_national_id,
