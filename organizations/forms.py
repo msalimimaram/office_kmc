@@ -1,8 +1,10 @@
+import re
+
 from django import forms
-from .models import Company, CompanyLeadershipPosition, CompanyLeadershipTitle, Person, PersonEmployment, PersonChangeRequest, normalize_national_id
+from .models import Company, CompanyLeadershipPosition, CompanyLeadershipTitle, Person, PersonEmployment, PersonChangeRequest, PersonDataIssue, normalize_national_id
 from insurance.models import Contract
 from accounts.access import company_ids_for, has_global_access
-from accounts.models import RoleAssignment
+from accounts.models import RoleAssignment, User
 from django.db.models import Q
 from django.utils import timezone
 
@@ -174,3 +176,90 @@ class CompanyLeadershipTitleForm(forms.ModelForm):
         if commit:
             obj.save()
         return obj
+
+
+class PersonDataIssueAssignmentForm(forms.Form):
+    assigned_to = forms.ModelChoiceField(
+        label="ارجاع به نماینده یا کارشناس",
+        queryset=User.objects.none(),
+        empty_label="انتخاب مسئول رسیدگی",
+    )
+
+    def __init__(self, *args, issue, **kwargs):
+        super().__init__(*args, **kwargs)
+        today = timezone.localdate()
+        active_assignments = RoleAssignment.objects.filter(
+            is_active=True,
+            valid_from__lte=today,
+            role__in=[
+                RoleAssignment.Role.SUBSIDIARY_REP,
+                RoleAssignment.Role.INSURANCE_SPECIALIST,
+            ],
+        ).filter(Q(valid_until__isnull=True) | Q(valid_until__gte=today))
+        specialist_ids = active_assignments.filter(
+            role=RoleAssignment.Role.INSURANCE_SPECIALIST
+        ).values_list("user_id", flat=True)
+        company_id = current_company_id_for_person(issue.person)
+        representative_ids = active_assignments.filter(
+            role=RoleAssignment.Role.SUBSIDIARY_REP,
+            company_id=company_id,
+        ).values_list("user_id", flat=True) if company_id else []
+        self.fields["assigned_to"].queryset = User.objects.filter(
+            is_active=True,
+        ).filter(
+            Q(pk__in=specialist_ids) | Q(pk__in=representative_ids)
+        ).distinct().order_by("last_name", "first_name", "username")
+
+
+class PersonDataIssueCompletionForm(forms.Form):
+    def __init__(self, *args, issue, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.issue = issue
+        current = getattr(issue.person, issue.field_name)
+        initial = current.isoformat() if hasattr(current, "isoformat") else str(current or "")
+        if issue.field_name == PersonDataIssue.Field.BIRTH_DATE:
+            self.fields["value"] = forms.DateField(
+                label="تاریخ تولد صحیح",
+                input_formats=["%Y-%m-%d"],
+                widget=forms.DateInput(attrs={"type": "date"}),
+                initial=initial or None,
+            )
+        elif issue.field_name == PersonDataIssue.Field.MOBILE:
+            self.fields["value"] = forms.CharField(
+                label="شماره همراه صحیح", max_length=20, initial=initial,
+                widget=forms.TextInput(attrs={"inputmode": "numeric", "autocomplete": "tel"}),
+            )
+        elif issue.field_name == PersonDataIssue.Field.IBAN:
+            self.fields["value"] = forms.CharField(
+                label="شماره شبای صحیح", max_length=34, initial=initial,
+                widget=forms.TextInput(attrs={"dir": "ltr", "autocomplete": "off"}),
+            )
+
+    def clean_value(self):
+        value = self.cleaned_data["value"]
+        if self.issue.field_name == PersonDataIssue.Field.BIRTH_DATE:
+            if value > timezone.localdate():
+                raise forms.ValidationError("تاریخ تولد نمی‌تواند در آینده باشد.")
+            return value
+        digit_translation = str.maketrans(
+            "۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789"
+        )
+        if self.issue.field_name == PersonDataIssue.Field.MOBILE:
+            mobile = "".join(
+                char for char in str(value).translate(digit_translation)
+                if char.isdigit()
+            )
+            if len(mobile) != 11 or not mobile.startswith("09"):
+                raise forms.ValidationError("شماره همراه باید ۱۱ رقم و با 09 آغاز شود.")
+            return mobile
+        iban = str(value).translate(digit_translation).replace(" ", "").upper()
+        if not re.fullmatch(r"IR[0-9]{24}", iban):
+            raise forms.ValidationError("شماره شبا باید با IR و ۲۴ رقم ادامه یابد.")
+        rearranged = iban[4:] + iban[:4]
+        numeric = "".join(str(ord(char) - 55) if char.isalpha() else char for char in rearranged)
+        remainder = 0
+        for digit in numeric:
+            remainder = (remainder * 10 + int(digit)) % 97
+        if remainder != 1:
+            raise forms.ValidationError("رقم کنترلی شماره شبا معتبر نیست.")
+        return iban
