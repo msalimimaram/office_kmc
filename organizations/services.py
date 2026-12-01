@@ -88,3 +88,29 @@ def synchronize_person_data_issues(person, *, actor=None, source_reference=""):
                     summary=f"نقص {issue.get_field_name_display()} با تأیید اطلاعات واردشده برطرف شد.",
                     after_data={"person_id": person.pk, "field_name": field_name},
                 )
+
+
+def is_current_person_data_issue_assignee(user, issue):
+    """Revalidate the assignee's active specialist or company-representative grant."""
+    if not getattr(user, "is_active", False) or issue.assigned_to_id != user.pk:
+        return False
+    from accounts.models import RoleAssignment
+    from django.db.models import Q
+    from .forms import current_company_id_for_person
+
+    today = timezone.localdate()
+    active = RoleAssignment.objects.filter(
+        user=user,
+        is_active=True,
+        valid_from__lte=today,
+    ).filter(Q(valid_until__isnull=True) | Q(valid_until__gte=today))
+    if active.filter(role=RoleAssignment.Role.INSURANCE_SPECIALIST).exists():
+        return True
+    company_id = current_company_id_for_person(issue.person)
+    return bool(
+        company_id
+        and active.filter(
+            role=RoleAssignment.Role.SUBSIDIARY_REP,
+            company_id=company_id,
+        ).exists()
+    )
