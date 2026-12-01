@@ -13,7 +13,7 @@ from insurance.models import Contract, Insurer, InsuranceLine
 from accounts.models import RoleAssignment, User
 from imports.models import ImportBatch, InsuredRosterRecord
 from imports.wizard import _mapped_rows, _parse_date
-from organizations.models import Company, Person, PersonEmployment
+from organizations.models import Company, Person, PersonEmployment, PersonDataIssue
 from workflow.models import WorkflowDefinition
 
 
@@ -1031,3 +1031,57 @@ class InsurerFormatRosterImportTests(TestCase):
         self.assertEqual(batch.valid_rows, 2)
         self.assertEqual(batch.invalid_rows, 1)
         self.assertIn("عیناً", batch.result_report)
+
+
+    def test_missing_birth_date_mobile_and_iban_are_imported_as_separate_completion_issues(self):
+        row = self._row(
+            national_id="0012345686",
+            mobile="",
+            iban="",
+        )
+        row[16] = None
+        row[18] = None
+        row[19] = None
+        batch = self._upload_rows([row])
+        self.assertEqual(batch.valid_rows, 1)
+        self.assertEqual(batch.invalid_rows, 0)
+        self._confirm(batch)
+
+        person = Person.objects.get(national_id="0012345686")
+        self.assertIsNone(person.birth_date)
+        self.assertEqual(person.mobile, "")
+        self.assertEqual(person.iban, "")
+        self.assertFalse(User.objects.filter(username=person.national_id).exists())
+        self.assertEqual(
+            set(PersonDataIssue.objects.filter(person=person).values_list("field_name", flat=True)),
+            {"birth_date", "mobile", "iban"},
+        )
+
+    def test_blank_reimport_values_do_not_erase_previously_verified_person_fields(self):
+        person = Person.objects.create(
+            company=self.company,
+            national_id="0012345685",
+            first_name="نام قبلی",
+            last_name="نام خانوادگی قبلی",
+            birth_date=date(1988, 2, 3),
+            relationship=Person.Relationship.EMPLOYEE,
+            mobile="09120000085",
+            iban="",
+            insurance_member_code="10001",
+        )
+        row = self._row(
+            national_id=person.national_id,
+            mobile="",
+            iban="",
+        )
+        row[16] = None
+        row[18] = None
+        row[19] = None
+        batch = self._upload_rows([row])
+        self.assertEqual(batch.valid_rows, 1)
+        self.assertNotIn("birth_date", batch.preview_data[0]["changes"])
+        self.assertNotIn("mobile", batch.preview_data[0]["changes"])
+        self._confirm(batch)
+        person.refresh_from_db()
+        self.assertEqual(person.birth_date, date(1988, 2, 3))
+        self.assertEqual(person.mobile, "09120000085")
