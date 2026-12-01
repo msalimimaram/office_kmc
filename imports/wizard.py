@@ -2135,7 +2135,8 @@ def _process_insured_roster_batch(batch, reviewer, post_data):
             raise ValidationError(f"ردیف {row['source_row']}: بیمه‌شده اصلی معتبر در شرکت یکسان پیدا نشد.")
         source = row["source_data"]["fields"]
         person_data = _insured_roster_person_data(source)
-        person_data["birth_date"] = date.fromisoformat(person_data["birth_date"])
+        if person_data["birth_date"]:
+            person_data["birth_date"] = date.fromisoformat(person_data["birth_date"])
         Person.objects.create(
             company=company, national_id=row["national_id"],
             relationship=row["relationship"], employee=employee,
