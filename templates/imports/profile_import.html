@@ -86,7 +86,7 @@
           {% for row in preview_rows %}
           <tr>
             {% if insured_roster %}
-              <td>{{ row.source_row }}</td>
+              <td>{{ row.source_file_row }}</td>
               <td>{% if row.relationship == "employee" %}اصلی{% else %}تحت تکفل{% endif %}</td>
               <td>{{ row.member_code }}</td><td>{{ row.primary_member_code }}</td><td>{{ row.national_id }}</td>
               <td>{{ row.source_data.fields.first_name }} {{ row.source_data.fields.last_name }}</td>
