@@ -135,7 +135,7 @@ class FlexibleExcelImportForm(forms.Form):
 
 
 class FixedInsuredRosterImportForm(forms.Form):
-    """Upload form for the insurer's fixed 52-column insured roster workbook."""
+    """Upload form for the insurer's fixed 32-column insured roster workbook."""
 
     file = forms.FileField(label="فایل Excel فهرست بیمه‌شدگان")
     header_row = forms.IntegerField(
