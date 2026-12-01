@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}مدیریت نواقص اطلاعات بیمه‌شدگان{% endblock %}
+{% block page_heading %}مدیریت نواقص اطلاعات بیمه‌شدگان{% endblock %}
+{% block content %}
+<section class="page-header">
+  <div>
+    <p class="eyebrow">کنترل کیفیت اطلاعات</p>
+    <h1>مدیریت نواقص اطلاعات</h1>
+    <p class="muted">هر فیلد ناقص یک مورد مستقل است؛ پس از ارجاع، مسئول انتخاب‌شده باید آن را تکمیل کند.</p>
+  </div>
+</section>
+<div class="stats-grid">
+  <article class="stat-card"><span>ارجاع‌نشده</span><strong>{{ open_count }}</strong></article>
+  <article class="stat-card"><span>ارجاع‌شده</span><strong>{{ assigned_count }}</strong></article>
+</div>
+<form method="get" class="filter-bar">
+  <label>جست‌وجو <input type="search" name="q" value="{{ search_query }}" placeholder="نام، کد ملی یا شرکت"></label>
+  <label>وضعیت
+    <select name="status">
+      <option value="">همه موارد باز</option>
+      <option value="open" {% if status_filter == "open" %}selected{% endif %}>ارجاع‌نشده</option>
+      <option value="assigned" {% if status_filter == "assigned" %}selected{% endif %}>ارجاع‌شده</option>
+    </select>
+  </label>
+  <button class="button button-secondary" type="submit">اعمال فیلتر</button>
+</form>
+<div class="table-wrap">
+<table class="data-table">
+  <thead><tr><th>بیمه‌شده</th><th>شرکت</th><th>فیلد ناقص</th><th>وضعیت</th><th>مسئول فعلی</th><th>ارجاع</th></tr></thead>
+  <tbody>
+  {% for issue in issues %}
+    <tr>
+      <td><strong>{{ issue.person.first_name }} {{ issue.person.last_name }}</strong><small>{{ issue.person.national_id }}</small></td>
+      <td>{{ issue.person.company.name|default:"—" }}</td>
+      <td>{{ issue.get_field_name_display }}</td>
+      <td>{% if issue.status == "assigned" %}<span class="status-badge status-warning">ارجاع‌شده</span>{% else %}<span class="status-badge">جدید</span>{% endif %}</td>
+      <td>{{ issue.assigned_to.get_full_name|default:issue.assigned_to.username|default:"—" }}</td>
+      <td>
+        <form method="post" action="{% url 'person_data_issue_assign' issue.pk %}" class="inline-form">
+          {% csrf_token %}
+          {{ issue.assignment_form.assigned_to }}
+          <button class="button button-small" type="submit">{% if issue.assigned_to_id %}تغییر مسئول{% else %}ارجاع{% endif %}</button>
+        </form>
+      </td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="6" class="empty-state">مورد بازی برای نمایش وجود ندارد.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if page_obj.has_other_pages %}
+<nav class="pagination">
+  {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}&q={{ search_query|urlencode }}&status={{ status_filter }}">قبلی</a>{% endif %}
+  <span>صفحه {{ page_obj.number }} از {{ page_obj.paginator.num_pages }}</span>
+  {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}&q={{ search_query|urlencode }}&status={{ status_filter }}">بعدی</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}
