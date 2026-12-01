@@ -1,23 +1,44 @@
 {% extends "base.html" %}
-{% block title %}مرکز ورود گروهی اطلاعات{% endblock %}
+{% block title %}مرکز ورود اطلاعات بیمه‌ای{% endblock %}
 {% block content %}
 <div class="page-heading">
   <div>
     <p class="eyebrow">ورود کنترل‌شده و قابل ممیزی</p>
-    <h1>مرکز ورود اطلاعات از Excel</h1>
-    <p class="muted">ابتدا نوع اطلاعات و عملیات را انتخاب کنید. هر مسیر قالب، فیلدها، محدوده دسترسی و اعتبارسنجی اختصاصی دارد.</p>
+    <h1>مرکز ورود اطلاعات بیمه‌ای</h1>
+    <p class="muted">دو فایل اصلی عملیات بیمه از اینجا وارد می‌شوند: فهرست جامع بیمه‌شدگان و فهرست هزینه‌ها و خسارت‌های اعلامی. هر دو قالب ثابت هستند و نیازی به انتخاب یا جابه‌جایی فیلدها ندارند.</p>
   </div>
 </div>
-<div class="grid cards-grid">
-  {% for item in profiles %}
-  <section class="panel">
-    <p class="eyebrow">{{ item.audience }}</p>
-    <h2>{{ item.title }}</h2>
-    <p>{{ item.description }}</p>
-    <p><a class="btn secondary" href="{% url 'import_sample' item.code %}">مشاهده نمونه مورد قبول سیستم</a></p>
-    <p><a href="{% url 'import_template' item.code %}">دانلود فایل Excel نمونه و راهنما</a></p>
-    <p><a class="btn primary" href="{% url 'profile_import' item.code %}">شروع ورود و تنظیم ستون‌ها</a></p>
-  </section>
-  {% endfor %}
-</div>
+
+{% if primary_profiles %}
+  <div class="grid cards-grid">
+    {% for item in primary_profiles %}
+    <section class="panel">
+      <p class="eyebrow">{{ item.audience }}</p>
+      <h2>{{ item.title }}</h2>
+      <p>{{ item.description }}</p>
+      <p><a class="btn secondary" href="{% url 'import_sample' item.code %}">مشاهده ساختار و نمونه</a></p>
+      <p><a href="{% url 'import_template' item.code %}">دانلود قالب ثابت Excel</a></p>
+      <p><a class="btn primary" href="{% url 'profile_import' item.code %}">بارگذاری فایل</a></p>
+    </section>
+    {% endfor %}
+  </div>
+{% endif %}
+
+{% if other_profiles %}
+<section class="panel">
+  <h2>سایر مسیرهای تخصصی ورود اطلاعات</h2>
+  <p class="muted">این مسیرها برای عملیات جداگانه مانند ثبت تغییرات منابع انسانی، دارایی‌ها یا پیش‌نویس قراردادها هستند و جایگزین دو فایل اصلی بالا نیستند.</p>
+  <div class="grid cards-grid">
+    {% for item in other_profiles %}
+    <article class="response-box">
+      <p class="eyebrow">{{ item.audience }}</p>
+      <h3>{{ item.title }}</h3>
+      <p>{{ item.description }}</p>
+      <p><a href="{% url 'import_sample' item.code %}">نمونه و راهنما</a> · <a href="{% url 'import_template' item.code %}">قالب Excel</a></p>
+      <p><a class="btn secondary" href="{% url 'profile_import' item.code %}">ورود به مسیر تخصصی</a></p>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
 {% endblock %}
