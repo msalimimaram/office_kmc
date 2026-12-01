@@ -914,6 +914,7 @@ class InsurerFormatRosterImportTests(TestCase):
         self.assertEqual(ClaimPayment.objects.filter(claim=pending_claim).count(), 0)
         self.assertTrue(paid_claim.source_reference.startswith("ExcelClaims:v1:"))
         self.assertIn(batch.batch_number, paid_claim.source_reference)
+        self.assertIn("|sourceA=1|", paid_claim.source_reference)
 
     def test_claims_import_rejects_exact_duplicate_expense_rows_but_not_repeated_case_numbers(self):
         primary, _ = self._create_claim_people()
