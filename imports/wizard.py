@@ -1642,11 +1642,11 @@ def profile_import(request, profile):
             try:
                 if profile == "insured_roster":
                     valid_rows, errors = _preview_insured_roster(
-                        request.user, upload, form.cleaned_data["header_row"]
+                        request.user, upload, header_row=1
                     )
                 elif profile == "claims":
                     valid_rows, errors = _preview_insurer_claims(
-                        request.user, upload, form.cleaned_data["header_row"]
+                        request.user, upload, header_row=1
                     )
                 else:
                     mapped_rows = _mapped_rows(upload, mapping, form.cleaned_data["header_row"])
@@ -1672,7 +1672,7 @@ def profile_import(request, profile):
                     invalid_rows=len(errors),
                     result_report="\n".join(errors[:300]),
                     preview_data=valid_rows,
-                    column_mapping={**mapping, "_header_row": form.cleaned_data["header_row"]},
+                    column_mapping={**mapping, "_header_row": 1 if profile in {"insured_roster", "claims"} else form.cleaned_data["header_row"]},
                 )
                 if profile == "insured_roster":
                     if batch.status == ImportBatch.Status.VALIDATED:
