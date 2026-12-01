@@ -521,8 +521,8 @@ class InsurerFormatRosterImportTests(TestCase):
             "نسبت با بیمه شده", "تاریخ تولد", "جنسیت", "ماه تولد", "روز تولد",
             "شماره شناسنامه", "تعداد اعضای خانواده", "كد ملی بیمه شده",
             "محل صدور شناسنامه", "تاریخ شروع پوشش", "تاریخ پایان پوشش",
-            "شماره کارت", "شماره شبا", "نام بانک", "ایمیل",
-            "حق بیمه بیمه شده", "نوع بیمه شده", "شماره الحاقیه", "علت پایان پوشش",
+            "شماره کارت", "شماره شبا", "نام بانک",
+            "حق بیمه بیمه شده", "نوع بیمه شده", "شماره الحاقیه",
         ]
 
     def _row(
@@ -538,7 +538,7 @@ class InsurerFormatRosterImportTests(TestCase):
             first_name, last_name, "رضا", relationship, 1375, "مرد",
             2, 15, "1234", 3, national_id, "تهران",
             "1405/01/01", "1405/12/29", "", iban, "بانک نمونه",
-            "demo@example.invalid", 1000000, insured_type, "1", "",
+            1000000, insured_type, "1",
         ]
 
     def _upload(self, rows, name="insurer-roster.xlsx"):
@@ -621,8 +621,8 @@ class InsurerFormatRosterImportTests(TestCase):
         self.assertEqual(InsuredRosterRecord.objects.filter(batch=batch).count(), 2)
         record = InsuredRosterRecord.objects.get(batch=batch, person=main_person)
         # openpyxl reads an empty Excel cell as None; the raw snapshot preserves that blank.
-        self.assertIn("AH", record.source_data["cells"])
-        self.assertIsNone(record.source_data["cells"]["AH"])
+        self.assertEqual(record.source_data["cells"]["AF"], "1")
+        self.assertNotIn("AI", record.source_data["cells"])
         self.assertEqual(record.source_data["fields"]["policy_number"], "DEMO-POLICY-01")
         with self.assertRaises(ValidationError):
             record.delete()
@@ -706,7 +706,7 @@ class InsurerFormatRosterImportTests(TestCase):
         self.assertEqual(response.status_code, 200)
         batch = ImportBatch.objects.get(source_type="insured_roster")
         self.assertEqual(batch.status, ImportBatch.Status.VALIDATED)
-        self.assertEqual(batch.column_mapping.get("layout"), "insurer_roster_A_AI")
+        self.assertEqual(batch.column_mapping.get("layout"), "insurer_roster_A_AF")
         notices = [str(message) for message in response.wsgi_request._messages]
         self.assertTrue(any("پیش‌نمایش آن ذخیره شد" in notice for notice in notices), notices)
 
@@ -729,7 +729,7 @@ class InsurerFormatRosterImportTests(TestCase):
         self.assertFalse(Person.objects.filter(national_id="0012345678").exists())
 
     def test_insurer_roster_does_not_stop_after_two_thousand_rows(self):
-        invalid_row = [None] * 34
+        invalid_row = [None] * 32
         invalid_row[3] = "نام شرکت بدون کد بیمه‌گذار"
         batch = self._upload_rows([invalid_row for _ in range(2_001)])
 
