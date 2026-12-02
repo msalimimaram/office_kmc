@@ -1802,6 +1802,171 @@ def download_profile_template(request, profile):
 
 
 @login_required
+def insured_roster_export(request):
+    if not has_role(request.user, RoleAssignment.Role.SYSTEM_ADMIN):
+        raise PermissionDenied
+
+    queryset = Person.objects.filter(is_insured=True).select_related(
+        "company", "employee"
+    ).order_by("company__name", "relationship", "last_name", "first_name")
+    company_id = request.GET.get("company", "").strip()
+    if company_id:
+        if not company_id.isdigit():
+            raise PermissionDenied("فیلتر شرکت معتبر نیست.")
+        queryset = queryset.filter(company_id=int(company_id))
+
+    person_type = request.GET.get("person_type", "all")
+    if person_type == "primary":
+        queryset = queryset.filter(relationship=Person.Relationship.EMPLOYEE, employee__isnull=True)
+    elif person_type == "dependent":
+        queryset = queryset.exclude(relationship=Person.Relationship.EMPLOYEE)
+    elif person_type != "all":
+        raise PermissionDenied("نوع بیمه‌شده برای خروجی معتبر نیست.")
+
+    status = request.GET.get("status", "active")
+    if status == "active":
+        queryset = queryset.filter(is_active=True)
+    elif status != "all":
+        raise PermissionDenied("فیلتر وضعیت برای خروجی معتبر نیست.")
+
+    batch_id = request.GET.get("batch_id", "").strip()
+    if batch_id:
+        if not batch_id.isdigit() or not ImportBatch.objects.filter(
+            pk=int(batch_id), source_type="insured_roster",
+            status=ImportBatch.Status.PROCESSED,
+        ).exists():
+            raise PermissionDenied("عملیات واردسازی انتخاب‌شده معتبر یا نهایی‌شده نیست.")
+        person_ids = InsuredRosterRecord.objects.filter(
+            batch_id=int(batch_id)
+        ).values_list("person_id", flat=True).distinct()
+        queryset = queryset.filter(pk__in=person_ids)
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "فهرست بیمه‌شدگان"
+    sheet.append([
+        "کد ملی", "نام", "نام خانوادگی", "نام پدر", "نوع رابطه",
+        "کد ملی سرپرست", "نام سرپرست", "شرکت", "کد داخلی شرکت",
+        "کد پرسنلی", "شماره همراه", "تاریخ تولد", "شماره شبا",
+        "نام بانک", "شماره حساب", "شماره کارت", "بیمه‌شده فعال",
+        "شخص فعال",
+    ])
+    for person in queryset.iterator(chunk_size=1000):
+        primary = person.employee if person.employee_id else person
+        sheet.append([
+            person.national_id,
+            person.first_name,
+            person.last_name,
+            person.father_name,
+            person.get_relationship_display(),
+            primary.national_id if primary.pk != person.pk else "",
+            f"{primary.first_name} {primary.last_name}" if primary.pk != person.pk else "",
+            person.company.name if person.company_id else "",
+            person.company.code if person.company_id else "",
+            person.personnel_code,
+            person.mobile,
+            person.birth_date.isoformat() if person.birth_date else "",
+            person.iban,
+            person.bank_name,
+            person.bank_account_number,
+            person.bank_card_number,
+            "بله" if person.is_insured else "خیر",
+            "بله" if person.is_active else "خیر",
+        ])
+    sheet.freeze_panes = "A2"
+    sheet.auto_filter.ref = sheet.dimensions
+    for cell in sheet[1]:
+        cell.font = Font(bold=True, color="FFFFFF")
+        cell.fill = PatternFill("solid", fgColor="243B53")
+    for column in sheet.columns:
+        letter = get_column_letter(column[0].column)
+        width = min(max(max(len(str(cell.value or "")) for cell in column) + 2, 14), 34)
+        sheet.column_dimensions[letter].width = width
+
+    buffer = BytesIO()
+    workbook.save(buffer)
+    workbook.close()
+    response = HttpResponse(
+        buffer.getvalue(),
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    response["Content-Disposition"] = 'attachment; filename="insured_roster_current.xlsx"'
+    return response
+
+
+@login_required
+def import_batch_errors_export(request, batch_id):
+    batch = get_object_or_404(ImportBatch, pk=batch_id)
+    if batch.source_type not in {"insured_roster", "claims"}:
+        raise PermissionDenied
+    if not (
+        has_global_access(request.user)
+        or batch.uploaded_by_id == request.user.pk
+        or _can_review_batch(request.user, batch)
+    ):
+        raise PermissionDenied
+
+    error_rows = batch.error_rows or _structured_error_rows(
+        batch.source_type, batch.result_report.splitlines()
+    )
+    if not error_rows:
+        raise PermissionDenied("برای این عملیات ردیف خطاداری ثبت نشده است.")
+
+    batch.file.open("rb")
+    try:
+        workbook = load_workbook(BytesIO(batch.file.read()))
+    finally:
+        batch.file.close()
+    sheet = workbook.active
+    red_fill = PatternFill("solid", fgColor="F4CCCC")
+    red_font = Font(color="9C0006", bold=True)
+    error_sheet = workbook.create_sheet("گزارش خطاها")
+    error_sheet.append(["شماره ردیف فایل", "شرح خطا", "ستون‌های نیازمند اصلاح"])
+    for cell in error_sheet[1]:
+        cell.font = Font(bold=True, color="FFFFFF")
+        cell.fill = PatternFill("solid", fgColor="243B53")
+
+    for item in error_rows:
+        row_number = int(item.get("row_number") or 0)
+        if row_number < 1 or row_number > sheet.max_row:
+            continue
+        columns = [int(value) for value in item.get("columns", []) if str(value).isdigit()]
+        if not columns:
+            columns = list(range(1, max(sheet.max_column, 1) + 1))
+        for column_number in columns:
+            if 1 <= column_number <= sheet.max_column:
+                cell = sheet.cell(row=row_number, column=column_number)
+                cell.fill = red_fill
+                cell.font = red_font
+        error_sheet.append([
+            row_number,
+            item.get("message", ""),
+            ", ".join(get_column_letter(value) for value in columns),
+        ])
+    sheet.freeze_panes = "A2"
+    sheet.auto_filter.ref = sheet.dimensions
+    error_sheet.freeze_panes = "A2"
+    error_sheet.auto_filter.ref = error_sheet.dimensions
+    error_sheet.column_dimensions["A"].width = 20
+    error_sheet.column_dimensions["B"].width = 100
+    error_sheet.column_dimensions["C"].width = 28
+    for row in error_sheet.iter_rows(min_row=2):
+        row[1].alignment = __import__("openpyxl").styles.Alignment(wrap_text=True, vertical="top")
+
+    buffer = BytesIO()
+    workbook.save(buffer)
+    workbook.close()
+    response = HttpResponse(
+        buffer.getvalue(),
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    response["Content-Disposition"] = (
+        f'attachment; filename="rejected_{batch.batch_number.lower()}.xlsx"'
+    )
+    return response
+
+
+@login_required
 def profile_import(request, profile):
     spec = get_profile(profile)
     if not spec or not _profile_allowed(request.user, profile):
