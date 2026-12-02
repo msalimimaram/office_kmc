@@ -20,7 +20,7 @@ class PersonDataIssueWorkflowTests(TestCase):
         )
         self.representative = User.objects.create_user(
             username="data-issue-rep", password="StrongPass!2026",
-            must_change_password=False,
+            company=self.company, must_change_password=False,
         )
         RoleAssignment.objects.create(
             user=self.representative, role=RoleAssignment.Role.SUBSIDIARY_REP,
