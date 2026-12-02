@@ -957,7 +957,7 @@ def _claims_national_id(value):
     if re.fullmatch(r"\d+\.0+", raw):
         raw = raw.split(".", 1)[0]
     national_id = normalize_national_id(raw)
-    if len(national_id) == 9:
+    if 0 < len(national_id) < 10:
         national_id = national_id.zfill(10)
     return national_id
 
