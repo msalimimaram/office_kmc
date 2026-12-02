@@ -941,6 +941,84 @@ def _preview_people(user, mapped_rows):
             errors.append(str(exc))
     return valid, errors
 
+def _claims_text(value):
+    """Normalize invisible whitespace commonly emitted by insurer Excel exports."""
+    value = _roster_text(value)
+    value = value.replace("\u00a0", " ").replace("\u200b", "").replace("\u200c", "")
+    value = value.replace("\u200d", "").replace("\ufeff", "")
+    return re.sub(r"\s+", " ", value).strip()
+
+
+def _claims_national_id(value):
+    """Keep leading zeroes when Excel has converted a 9-digit national ID to a number."""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    raw = _claims_text(value)
+    if re.fullmatch(r"\d+\.0+", raw):
+        raw = raw.split(".", 1)[0]
+    national_id = normalize_national_id(raw)
+    if len(national_id) == 9:
+        national_id = national_id.zfill(10)
+    return national_id
+
+
+def _error_columns_for_message(profile, message):
+    message = str(message)
+    if profile == "claims":
+        rules = (
+            (("شماره پرونده",), (2,)),
+            (("کد ملی بیمار", "بیمار با این کد ملی", "شخص فعال با کد ملی"), (3,)),
+            (("کد ملی بیمه‌شده اصلی", "بیمه‌شده اصلی با این کد ملی", "ارتباط ثبت‌شده بیمار"), (6,)),
+            (("گروه هزینه",), (7,)),
+            (("تاریخ ثبت هزینه",), (8,)),
+            (("تاریخ هزینه",), (9,)),
+            (("بیمه‌گذار/مرکز درمانی", "نام بیمه‌گذار", "مرکز درمانی"), (10,)),
+            (("تاریخ پرداخت",), (11,)),
+            (("مبلغ اظهارشده", "مبلغ اظهار شده"), (12,)),
+            (("مبلغ تأییدشده", "مبلغ تائید شده"), (13,)),
+            (("مبلغ پرداختی", "قابل پرداخت"), (14,)),
+            (("وضعیت",), (15,)),
+        )
+    elif profile == "insured_roster":
+        rules = (
+            (("بیمه‌گذار", "نام شرکت"), (4,)),
+            (("کد بیمه‌شده اصلی",), (8,)),
+            (("کد بیمه‌شده",), (5,)),
+            (("کد ملی",), (23,)),
+            (("نام و نام خانوادگی",), (13, 14)),
+            (("نام خانوادگی",), (14,)),
+            (("نام",), (13,)),
+            (("تاریخ تولد",), (17, 19, 20)),
+            (("شماره همراه", "موبایل"), (7,)),
+            (("شبا",), (28,)),
+            (("شروع و پایان پوشش", "بازه شروع و پایان پوشش"), (25, 26)),
+            (("شماره بیمه‌نامه",), (2,)),
+            (("نسبت", "فرد فرعی"), (16, 31)),
+            (("حق بیمه",), (30,)),
+        )
+    else:
+        return ()
+    for phrases, columns in rules:
+        if any(phrase in message for phrase in phrases):
+            return columns
+    return ()
+
+
+def _structured_error_rows(profile, errors):
+    result = []
+    for message in errors:
+        match = re.search(r"ردیف\s+(\d+)", str(message))
+        if not match:
+            continue
+        row_number = int(match.group(1))
+        result.append({
+            "row_number": row_number,
+            "message": str(message),
+            "columns": list(_error_columns_for_message(profile, message)),
+        })
+    return result
+
+
 def _claims_header_normalized(value):
     value = _roster_normalized_text(value)
     value = (
@@ -1083,11 +1161,11 @@ def _preview_insurer_claims(user, upload, header_row):
                 if len(cells) < 15:
                     cells.extend([None] * (15 - len(cells)))
                 source_number = _roster_text(cells[1])
-                national_id = normalize_national_id(cells[2])
+                national_id = _claims_national_id(cells[2])
                 patient_name = _roster_text(cells[3])
                 primary_insured_name = _roster_text(cells[4])
-                primary_national_id = normalize_national_id(cells[5])
-                service_type = _roster_text(cells[6])
+                primary_national_id = _claims_national_id(cells[5])
+                service_type = _claims_text(cells[6])
                 registered_date = _parse_date(cells[7], row_number, "registered_date")
                 service_date = _parse_date(cells[8], row_number, "service_date")
                 source_organization = _roster_text(cells[9])
@@ -1205,10 +1283,20 @@ def _preview_insurer_claims(user, upload, header_row):
                     people_by_national_id.get(item["primary_national_id"])
                     if item["primary_national_id"] else None
                 )
-                if not person or not person.is_active:
-                    raise ValueError(f"ردیف {row_number}: بیمار با این کد ملی در فهرست اشخاص فعال پیدا نشد.")
-                if not primary or not primary.is_active:
-                    raise ValueError(f"ردیف {row_number}: بیمه‌شده اصلی با این کد ملی در فهرست اشخاص فعال پیدا نشد.")
+                if not person:
+                    raise ValueError(
+                        f"ردیف {row_number}: بیمار با این کد ملی در سامانه ثبت نشده است؛ "
+                        "ابتدا فهرست بیمه‌شدگان را تأیید و ثبت کنید یا کد ملی را اصلاح کنید."
+                    )
+                if not person.is_active:
+                    raise ValueError(f"ردیف {row_number}: پرونده بیمار در سامانه غیرفعال است.")
+                if not primary:
+                    raise ValueError(
+                        f"ردیف {row_number}: بیمه‌شده اصلی با این کد ملی در سامانه ثبت نشده است؛ "
+                        "ابتدا فهرست بیمه‌شدگان را تأیید و ثبت کنید یا کد ملی را اصلاح کنید."
+                    )
+                if not primary.is_active:
+                    raise ValueError(f"ردیف {row_number}: پرونده بیمه‌شده اصلی در سامانه غیرفعال است.")
                 actual_primary = person.employee if person.employee_id else person
                 if actual_primary.pk != primary.pk:
                     raise ValueError(
@@ -1779,6 +1867,7 @@ def profile_import(request, profile):
                     valid_rows=len(valid_rows),
                     invalid_rows=len(errors),
                     result_report="\n".join(errors[:300]),
+                    error_rows=_structured_error_rows(profile, errors),
                     preview_data=valid_rows,
                     column_mapping={**mapping, "_header_row": 1 if profile in {"insured_roster", "claims"} else form.cleaned_data["header_row"]},
                 )
