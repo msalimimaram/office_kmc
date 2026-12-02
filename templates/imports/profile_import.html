@@ -208,6 +208,23 @@
 </section>
 {% endif %}
 
+{% if recent_error_batches %}
+<section class="panel">
+  <h2>فایل‌های دارای ردیف خطادار</h2>
+  <p class="muted">گزارش خطاها حتی پس از خروج از صفحه نیز در دسترس است. فایل اصلی با سلول‌های معیوب قرمز و برگه جداگانه شرح خطاها دانلود می‌شود.</p>
+  {% for item in recent_error_batches %}
+    <article class="response-box">
+      <strong>{{ item.batch_number }}</strong>
+      <p>بارگذار: {{ item.uploaded_by.get_full_name|default:item.uploaded_by.username }} · {{ item.created_at|date:"Y/m/d H:i" }}</p>
+      <p>قابل ثبت: {{ item.valid_rows }} · دارای خطا: {{ item.invalid_rows }} · وضعیت: {{ item.get_status_display }}</p>
+      {% if item.error_rows %}
+        <a class="btn secondary" href="{% url 'import_batch_errors_export' item.pk %}">دانلود اکسل ردیف‌های خطادار</a>
+      {% endif %}
+    </article>
+  {% endfor %}
+</section>
+{% endif %}
+
 {% if pending_batches %}
 <section class="panel">
   <h2>فایل‌های در انتظار بررسی</h2>
