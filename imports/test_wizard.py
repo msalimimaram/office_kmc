@@ -562,7 +562,8 @@ class InsurerFormatRosterImportTests(TestCase):
             reverse("profile_import", args=["insured_roster"]),
             {"file": self._upload(rows)},
         )
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 302)
+        response = self.client.get(response.url)
         batches = ImportBatch.objects.filter(source_type="insured_roster")
         if not batches.exists():
             form = response.context.get("form")
@@ -734,7 +735,7 @@ class InsurerFormatRosterImportTests(TestCase):
 
 
 
-    def test_fixed_roster_upload_has_no_column_mapping_controls_and_reports_saved_preview(self):
+    def test_fixed_roster_upload_has_no_mapping_or_sample_preview_and_result_is_one_time(self):
         response = self.client.get(reverse("profile_import", args=["insured_roster"]))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(set(response.context["form"].fields), {"file"})
@@ -743,14 +744,24 @@ class InsurerFormatRosterImportTests(TestCase):
             reverse("profile_import", args=["insured_roster"]),
             {"file": self._upload([self._row(national_id="0012345687")])},
         )
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 302)
         batch = ImportBatch.objects.get(source_type="insured_roster")
         self.assertEqual(batch.status, ImportBatch.Status.VALIDATED)
         self.assertEqual(batch.column_mapping.get("layout"), "insurer_roster_A_AF")
         self.assertEqual(batch.column_mapping.get("_header_row"), 1)
         self.assertEqual(batch.preview_data[0]["source_file_row"], "1")
-        notices = [str(message) for message in response.wsgi_request._messages]
-        self.assertTrue(any("پیش‌نمایش آن ذخیره شد" in notice for notice in notices), notices)
+
+        response = self.client.get(response.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "ثبت نهایی")
+        self.assertNotContains(response, "نمونه داده‌های تبدیل‌شده")
+        self.assertNotContains(response, "ردیف‌های نیازمند اصلاح")
+        self.assertNotContains(response, "پیش‌نمایش و نتیجه اعتبارسنجی")
+
+        refreshed = self.client.get(reverse("profile_import", args=["insured_roster"]))
+        self.assertEqual(refreshed.status_code, 200)
+        self.assertNotContains(refreshed, batch.batch_number)
+        self.assertNotContains(refreshed, "دانلود اکسل ردیف‌های خطادار")
 
     def test_any_invalid_row_blocks_the_entire_insured_roster_batch(self):
         primary = self._row()
@@ -874,7 +885,8 @@ class InsurerFormatRosterImportTests(TestCase):
             reverse("profile_import", args=["claims"]),
             {"file": self._claims_upload(rows)},
         )
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 302)
+        response = self.client.get(response.url)
         batches = ImportBatch.objects.filter(source_type="claims")
         if not batches.exists():
             form = response.context.get("form")
