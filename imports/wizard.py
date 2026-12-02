@@ -2110,7 +2110,14 @@ def profile_import(request, profile):
         ).order_by("-reviewed_at")[:20]
         if profile == "insured_roster" else ImportBatch.objects.none()
     )
+    recent_error_batches = (
+        ImportBatch.objects.filter(
+            source_type=profile, invalid_rows__gt=0
+        ).select_related("uploaded_by").order_by("-created_at")[:20]
+        if profile in {"insured_roster", "claims"} else ImportBatch.objects.none()
+    )
     return render(request, "imports/profile_import.html", {
+        "recent_error_batches": recent_error_batches,
         "export_companies": export_companies,
         "processed_roster_batches": processed_roster_batches,
         "profile_code": profile,
