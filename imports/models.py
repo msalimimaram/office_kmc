@@ -18,6 +18,7 @@ class ImportBatch(models.Model):
     valid_rows = models.PositiveIntegerField(default=0)
     invalid_rows = models.PositiveIntegerField(default=0)
     result_report = models.TextField("گزارش نتیجه", blank=True)
+    error_rows = models.JSONField("ردیف‌های دارای خطا", default=list, blank=True)
     preview_data = models.JSONField("داده موقت پیش‌نمایش", default=list, blank=True)
     column_mapping = models.JSONField("نگاشت ستون‌های اکسل", default=dict, blank=True)
     reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="reviewed_import_batches")
