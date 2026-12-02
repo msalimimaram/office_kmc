@@ -5,14 +5,14 @@ from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 
 from assets.models import AssetPolicyPeriod, AssetValuation, InsuredAsset, Vehicle
 from claims.models import Claim, ClaimPayment
 from insurance.models import Contract, Insurer, InsuranceLine
 from accounts.models import RoleAssignment, User
 from imports.models import ImportBatch, InsuredRosterRecord
-from imports.wizard import _mapped_rows, _parse_date
+from imports.wizard import _claims_national_id, _mapped_rows, _parse_date
 from organizations.models import Company, Person, PersonEmployment, PersonDataIssue
 from workflow.models import WorkflowDefinition
 
@@ -1085,3 +1085,76 @@ class InsurerFormatRosterImportTests(TestCase):
         person.refresh_from_db()
         self.assertEqual(person.birth_date, date(1988, 2, 3))
         self.assertEqual(person.mobile, "09120000085")
+
+    def test_confirmed_roster_can_be_exported_by_company_person_type_and_batch(self):
+        primary_row = self._row(national_id="0012345781")
+        dependent_row = self._row(
+            member_code="10002",
+            primary_code="10001",
+            national_id="0012345782",
+            insured_type="تحت تکفل",
+            relationship="فرزند",
+            first_name="سارا",
+        )
+        batch = self._upload_rows([primary_row, dependent_row])
+        self.assertEqual(batch.valid_rows, 2)
+        self._confirm(batch)
+
+        response = self.client.get(reverse("insured_roster_export"), {
+            "company": str(self.company.pk),
+            "person_type": "primary",
+            "batch_id": str(batch.pk),
+        })
+        self.assertEqual(response.status_code, 200)
+        workbook = load_workbook(BytesIO(response.content), data_only=True)
+        sheet = workbook.active
+        self.assertEqual(sheet.max_row, 2)
+        self.assertEqual(sheet["A2"].value, "0012345781")
+        workbook.close()
+
+        dependent_response = self.client.get(reverse("insured_roster_export"), {
+            "company": str(self.company.pk),
+            "person_type": "dependent",
+            "batch_id": str(batch.pk),
+        })
+        self.assertEqual(dependent_response.status_code, 200)
+        dependent_book = load_workbook(BytesIO(dependent_response.content), data_only=True)
+        self.assertEqual(dependent_book.active.max_row, 2)
+        self.assertEqual(dependent_book.active["A2"].value, "0012345782")
+        dependent_book.close()
+
+    def test_rejected_claims_export_marks_the_invalid_cells_red(self):
+        primary, _ = self._create_claim_people()
+        missing_group = self._claims_row(
+            patient_id=primary.national_id,
+            primary_id=primary.national_id,
+            service_type="",
+            source_status="در دست پرداخت",
+            payment_date="",
+        )
+        unknown_patient = self._claims_row(
+            patient_id="0099999999",
+            primary_id=primary.national_id,
+            service_type="انواع ویزیت",
+            source_status="در دست پرداخت",
+            payment_date="",
+        )
+        batch, _response = self._upload_claims_rows([missing_group, unknown_patient])
+        self.assertEqual(batch.invalid_rows, 2)
+        self.assertEqual(batch.error_rows[0]["columns"], [7])
+        self.assertEqual(batch.error_rows[1]["columns"], [3])
+
+        response = self.client.get(reverse("import_batch_errors_export", args=[batch.pk]))
+        self.assertEqual(response.status_code, 200)
+        workbook = load_workbook(BytesIO(response.content))
+        source = workbook["کارگزاری کارآمد"]
+        self.assertEqual(source["G2"].fill.fgColor.rgb[-6:], "F4CCCC")
+        self.assertEqual(source["C3"].fill.fgColor.rgb[-6:], "F4CCCC")
+        self.assertEqual(workbook["گزارش خطاها"].max_row, 3)
+        workbook.close()
+
+    def test_claims_import_restores_leading_zeroes_lost_by_numeric_excel_cells(self):
+        self.assertEqual(_claims_national_id(12345701), "0012345701")
+        self.assertEqual(_claims_national_id(123456789), "0123456789")
+        self.assertEqual(_claims_national_id("0012345701"), "0012345701")
+
