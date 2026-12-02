@@ -19,7 +19,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from openpyxl import Workbook, load_workbook
-from openpyxl.styles import Font, PatternFill
+from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from accounts.access import (
@@ -1951,7 +1951,7 @@ def import_batch_errors_export(request, batch_id):
     error_sheet.column_dimensions["B"].width = 100
     error_sheet.column_dimensions["C"].width = 28
     for row in error_sheet.iter_rows(min_row=2):
-        row[1].alignment = __import__("openpyxl").styles.Alignment(wrap_text=True, vertical="top")
+        row[1].alignment = Alignment(wrap_text=True, vertical="top")
 
     buffer = BytesIO()
     workbook.save(buffer)
