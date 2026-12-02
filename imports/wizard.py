@@ -3058,7 +3058,12 @@ def profile_import_confirm(request, batch_id):
             batch.reviewed_at = timezone.now()
             batch.review_note = request.POST.get("review_note", "").strip()[:4000]
             batch.preview_data = []
-            batch.save(update_fields=["status", "reviewed_by", "reviewed_at", "review_note", "preview_data"])
+            batch.error_rows = []
+            batch.result_report = ""
+            batch.save(update_fields=[
+                "status", "reviewed_by", "reviewed_at", "review_note",
+                "preview_data", "error_rows", "result_report",
+            ])
             record_event(
                 actor=request.user,
                 action="excel_import_batch_confirmed",
