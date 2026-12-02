@@ -1104,6 +1104,7 @@ class InsurerFormatRosterImportTests(TestCase):
             "company": str(self.company.pk),
             "person_type": "primary",
             "batch_id": str(batch.pk),
+            "batch_scope": "new",
         })
         self.assertEqual(response.status_code, 200)
         workbook = load_workbook(BytesIO(response.content), data_only=True)
