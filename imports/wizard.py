@@ -1975,12 +1975,6 @@ def import_batch_errors_export(request, batch_id):
     response["Content-Disposition"] = (
         f'attachment; filename="rejected_{batch.batch_number.lower()}.xlsx"'
     )
-    # Error details are short-lived: once the user downloads the correction
-    # workbook, retain batch counts and the source file for audit, but discard
-    # the duplicated textual error payload.
-    batch.error_rows = []
-    batch.result_report = ""
-    batch.save(update_fields=["error_rows", "result_report"])
     return response
 
 
@@ -1997,6 +1991,15 @@ def profile_import(request, profile):
     if request.method == "POST":
         # A new attempt supersedes any result that was not consumed by a GET.
         request.session.pop(f"import_result_batch_{profile}", None)
+        # Keep detailed errors only for the current upload attempt. Older
+        # batches retain their audit counts/source files, not stale error data.
+        previous_error_batches = ImportBatch.objects.filter(
+            source_type=profile, uploaded_by=request.user, invalid_rows__gt=0
+        ).exclude(status=ImportBatch.Status.PROCESSED)
+        for previous_batch in previous_error_batches.iterator():
+            previous_batch.error_rows = []
+            previous_batch.result_report = ""
+            previous_batch.save(update_fields=["error_rows", "result_report"])
         if profile == "insured_roster":
             form = FixedInsuredRosterImportForm(request.POST, request.FILES)
         elif profile == "claims":
