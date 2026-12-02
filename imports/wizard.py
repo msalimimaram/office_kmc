@@ -1182,8 +1182,12 @@ def _preview_insurer_claims(user, upload, header_row):
                     raise ValueError(f"ردیف {row_number}: کد ملی بیمار باید دقیقاً ۱۰ رقم باشد.")
                 if len(primary_national_id) != 10 or not primary_national_id.isdigit():
                     raise ValueError(f"ردیف {row_number}: کد ملی بیمه‌شده اصلی باید دقیقاً ۱۰ رقم باشد.")
-                if not service_type or len(service_type) > 120:
-                    raise ValueError(f"ردیف {row_number}: گروه هزینه خالی یا بیش از حد مجاز است.")
+                if not service_type:
+                    raise ValueError(f"ردیف {row_number}: گروه هزینه خالی است؛ مقدار ستون G را تکمیل کنید.")
+                if len(service_type) > 120:
+                    raise ValueError(
+                        f"ردیف {row_number}: گروه هزینه {len(service_type)} نویسه دارد و حداکثر ۱۲۰ نویسه مجاز است."
+                    )
                 if not registered_date or not service_date:
                     raise ValueError(f"ردیف {row_number}: تاریخ ثبت هزینه و تاریخ هزینه الزامی است.")
                 if not source_organization:
@@ -1901,8 +1905,11 @@ def import_batch_errors_export(request, batch_id):
         raise PermissionDenied
     if not (
         has_global_access(request.user)
-        or batch.uploaded_by_id == request.user.pk
         or _can_review_batch(request.user, batch)
+        or (
+            batch.uploaded_by_id == request.user.pk
+            and _profile_allowed(request.user, batch.source_type)
+        )
     ):
         raise PermissionDenied
 
