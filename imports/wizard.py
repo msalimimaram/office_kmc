@@ -2088,7 +2088,19 @@ def profile_import(request, profile):
             pending_batches.append(item)
         if len(pending_batches) >= 30:
             break
+    export_companies = (
+        Company.objects.filter(is_active=True).order_by("name")
+        if profile == "insured_roster" else Company.objects.none()
+    )
+    processed_roster_batches = (
+        ImportBatch.objects.filter(
+            source_type="insured_roster", status=ImportBatch.Status.PROCESSED
+        ).order_by("-reviewed_at")[:20]
+        if profile == "insured_roster" else ImportBatch.objects.none()
+    )
     return render(request, "imports/profile_import.html", {
+        "export_companies": export_companies,
+        "processed_roster_batches": processed_roster_batches,
         "profile_code": profile,
         "profile": spec,
         "form": form,
