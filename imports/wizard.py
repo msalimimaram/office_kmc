@@ -1985,121 +1985,154 @@ def profile_import(request, profile):
         raise PermissionDenied
     if profile == "people_roster":
         representative_ids = company_ids_for(request.user, role=RoleAssignment.Role.SUBSIDIARY_REP)
-        is_staff_user = _staff(request.user)
-        if not representative_ids and not is_staff_user:
+        if not representative_ids and not _staff(request.user):
             raise PermissionDenied
-    if profile == "insured_roster":
-        form = FixedInsuredRosterImportForm(request.POST or None, request.FILES or None)
-    elif profile == "claims":
-        form = FixedInsurerClaimsImportForm(request.POST or None, request.FILES or None)
-    else:
-        form = FlexibleExcelImportForm(
-            request.POST or None, request.FILES or None, profile=spec
-        )
-    batch = None
-    errors = []
-    preview_rows = []
-    if request.method == "POST" and form.is_valid():
+
+    if request.method == "POST":
+        if profile == "insured_roster":
+            form = FixedInsuredRosterImportForm(request.POST, request.FILES)
+        elif profile == "claims":
+            form = FixedInsurerClaimsImportForm(request.POST, request.FILES)
+        else:
+            form = FlexibleExcelImportForm(
+                request.POST, request.FILES, profile=spec
+            )
+
+        if not form.is_valid():
+            messages.error(request, "فایل دریافت نشد؛ قالب یا اطلاعات فرم معتبر نیست. فایل را بررسی و دوباره بارگذاری کنید.")
+            return redirect("profile_import", profile=profile)
+
         upload = form.cleaned_data["file"]
         file_error = validate_uploaded_file(
             upload, max_size=MAX_EXCEL_UPLOAD_SIZE, allowed_extensions={".xlsx", ".xlsm"}
         )
         if file_error:
-            form.add_error("file", file_error)
-        else:
-            mapping = (
-                {"layout": "insurer_roster_A_AF"} if profile == "insured_roster"
-                else {"layout": "insurer_claims_A_O"} if profile == "claims"
-                else form.column_mapping
-            )
-            try:
-                if profile == "insured_roster":
-                    valid_rows, errors = _preview_insured_roster(
-                        request.user, upload, header_row=1
-                    )
-                elif profile == "claims":
-                    valid_rows, errors = _preview_insurer_claims(
-                        request.user, upload, header_row=1
-                    )
-                else:
-                    mapped_rows = _mapped_rows(upload, mapping, form.cleaned_data["header_row"])
-                    if profile == "people_roster":
-                        valid_rows, errors = _preview_people(request.user, mapped_rows)
-                    elif profile == "assets":
-                        valid_rows, errors = _preview_assets(request.user, mapped_rows)
-                    else:
-                        valid_rows, errors = _preview_contracts(request.user, mapped_rows)
-                upload.seek(0)
-                batch = ImportBatch.objects.create(
-                    batch_number="IMP-" + secrets.token_hex(5).upper(),
-                    source_type=profile,
-                    file=upload,
-                    uploaded_by=request.user,
-                    status=(
-                        ImportBatch.Status.VALIDATED
-                        if valid_rows and (profile != "insured_roster" or not errors)
-                        else ImportBatch.Status.FAILED
-                    ),
-                    total_rows=len(valid_rows) + len(errors),
-                    valid_rows=len(valid_rows),
-                    invalid_rows=len(errors),
-                    result_report="\n".join(errors[:300]),
-                    error_rows=_structured_error_rows(profile, errors),
-                    preview_data=valid_rows,
-                    column_mapping={**mapping, "_header_row": 1 if profile in {"insured_roster", "claims"} else form.cleaned_data["header_row"]},
+            messages.error(request, file_error)
+            return redirect("profile_import", profile=profile)
+
+        mapping = (
+            {"layout": "insurer_roster_A_AF"} if profile == "insured_roster"
+            else {"layout": "insurer_claims_A_O"} if profile == "claims"
+            else form.column_mapping
+        )
+        try:
+            if profile == "insured_roster":
+                valid_rows, errors = _preview_insured_roster(
+                    request.user, upload, header_row=1
                 )
-                if profile == "insured_roster":
-                    if batch.status == ImportBatch.Status.VALIDATED:
-                        messages.success(
-                            request,
-                            (
-                                f"فایل با موفقیت دریافت و پیش‌نمایش آن ذخیره شد؛ {batch.valid_rows} ردیف معتبر است. "
-                                f"نمونه {min(batch.valid_rows, MAX_PREVIEW_ROWS)} ردیف اول نمایش داده می‌شود. برای ثبت نهایی، دکمه تأیید را بزنید."
-                            ),
-                        )
-                    else:
-                        messages.warning(
-                            request,
-                            f"پیش‌نمایش ذخیره شد، اما فایل {batch.invalid_rows} خطا دارد و تا اصلاح همه ردیف‌ها ثبت نهایی نمی‌شود.",
-                        )
-                    preview_rows = []
-                    for item in valid_rows[:MAX_PREVIEW_ROWS]:
-                        display_item = dict(item)
-                        display_item["change_items"] = [
-                            {"key": key, "label": INSURED_ROSTER_FIELD_LABELS.get(key, key),
-                             "old": change.get("old"), "new": change.get("new")}
-                            for key, change in item.get("changes", {}).items()
-                        ]
-                        preview_rows.append(display_item)
+            elif profile == "claims":
+                valid_rows, errors = _preview_insurer_claims(
+                    request.user, upload, header_row=1
+                )
+            else:
+                mapped_rows = _mapped_rows(upload, mapping, form.cleaned_data["header_row"])
+                if profile == "people_roster":
+                    valid_rows, errors = _preview_people(request.user, mapped_rows)
+                elif profile == "assets":
+                    valid_rows, errors = _preview_assets(request.user, mapped_rows)
                 else:
-                    preview_rows = valid_rows[:MAX_PREVIEW_ROWS]
-                    if profile == "claims":
-                        notice = (
-                            f"فایل خسارت‌ها بررسی شد؛ {batch.valid_rows} قلم هزینه معتبر و "
-                            f"{batch.invalid_rows} ردیف نیازمند اصلاح است. نمونه حداکثر ۳۰ ردیف اول نمایش داده می‌شود."
-                        )
-                        if batch.valid_rows and not batch.invalid_rows:
-                            messages.success(request, notice)
-                        else:
-                            messages.warning(request, notice)
-            except (ValueError, ValidationError) as exc:
-                form.add_error("file", str(exc))
-                messages.error(request, f"فایل پردازش نشد و هیچ پیش‌نمایشی ذخیره نشد: {exc}")
-    elif request.method == "POST":
-        messages.error(request, "اطلاعات فرم معتبر نیست؛ خطاهای نمایش‌داده‌شده را اصلاح کنید.")
+                    valid_rows, errors = _preview_contracts(request.user, mapped_rows)
+
+            upload.seek(0)
+            batch = ImportBatch.objects.create(
+                batch_number="IMP-" + secrets.token_hex(5).upper(),
+                source_type=profile,
+                file=upload,
+                uploaded_by=request.user,
+                status=(
+                    ImportBatch.Status.VALIDATED
+                    if valid_rows and (profile != "insured_roster" or not errors)
+                    else ImportBatch.Status.FAILED
+                ),
+                total_rows=len(valid_rows) + len(errors),
+                valid_rows=len(valid_rows),
+                invalid_rows=len(errors),
+                result_report="\n".join(errors[:300]),
+                error_rows=_structured_error_rows(profile, errors),
+                preview_data=valid_rows,
+                column_mapping={
+                    **mapping,
+                    "_header_row": 1 if profile in {"insured_roster", "claims"}
+                    else form.cleaned_data["header_row"],
+                },
+            )
+            request.session[f"import_result_batch_{profile}"] = batch.pk
+            if profile == "insured_roster":
+                if batch.status == ImportBatch.Status.VALIDATED:
+                    messages.success(
+                        request,
+                        f"فایل بررسی شد: {batch.valid_rows} ردیف معتبر. هنوز هیچ اطلاعاتی ثبت نشده است؛ برای ثبت، دکمه «ثبت نهایی» را بزنید.",
+                    )
+                else:
+                    messages.warning(
+                        request,
+                        f"{batch.invalid_rows} ردیف خطادار است. فایل اکسل خطاها را دریافت کنید، اصلاح کنید و دوباره بارگذاری کنید؛ تا رفع همه خطاها هیچ ردیفی ثبت نمی‌شود.",
+                    )
+            elif profile == "claims":
+                notice = (
+                    f"فایل بررسی شد: {batch.valid_rows} قلم هزینه قابل ثبت و "
+                    f"{batch.invalid_rows} ردیف نیازمند اصلاح. هنوز اطلاعاتی ثبت نشده است."
+                )
+                messages.success(request, notice) if batch.valid_rows and not batch.invalid_rows else messages.warning(request, notice)
+            else:
+                messages.success(
+                    request,
+                    f"فایل بررسی شد: {batch.valid_rows} ردیف قابل ثبت و {batch.invalid_rows} ردیف خطادار. ثبت نهایی هنوز انجام نشده است.",
+                )
+        except (ValueError, ValidationError) as exc:
+            messages.error(request, f"فایل پردازش نشد و هیچ اطلاعاتی ثبت نشد: {exc}")
+        return redirect("profile_import", profile=profile)
+
+    # A successful upload result is shown exactly once. Refreshing or reopening
+    # the page starts a clean upload flow instead of replaying old errors.
+    batch_id = request.session.pop(f"import_result_batch_{profile}", None)
+    batch = None
+    if batch_id:
+        batch = ImportBatch.objects.filter(
+            pk=batch_id, source_type=profile, uploaded_by=request.user
+        ).first()
+
+    form = (
+        FixedInsuredRosterImportForm()
+        if profile == "insured_roster"
+        else FixedInsurerClaimsImportForm()
+        if profile == "claims"
+        else FlexibleExcelImportForm(profile=spec)
+    )
+
+    # Only show the field-level differences that require explicit approval;
+    # do not render a sample of the imported data.
+    approval_rows = []
+    if batch and profile == "insured_roster" and batch.valid_rows:
+        for item in batch.preview_data:
+            changes = item.get("changes", {})
+            if item.get("is_existing") and changes:
+                display_item = dict(item)
+                display_item["change_items"] = [
+                    {
+                        "key": key,
+                        "label": INSURED_ROSTER_FIELD_LABELS.get(key, key),
+                        "old": change.get("old"),
+                        "new": change.get("new"),
+                    }
+                    for key, change in changes.items()
+                ]
+                approval_rows.append(display_item)
+
     candidate_batches = ImportBatch.objects.filter(
         status=ImportBatch.Status.VALIDATED,
         source_type=profile,
-    ).select_related("uploaded_by").order_by("-created_at")[:100]
+    ).exclude(uploaded_by=request.user).select_related("uploaded_by").order_by("-created_at")[:100]
     pending_batches = []
     for item in candidate_batches:
         item.can_confirm = _can_review_batch(request.user, item) and (
-            item.uploaded_by_id != request.user.pk or profile == "insured_roster"
-        ) and (profile != "insured_roster" or item.invalid_rows == 0)
-        if item.uploaded_by_id == request.user.pk or item.can_confirm:
+            profile != "insured_roster" or item.invalid_rows == 0
+        )
+        if item.can_confirm:
             pending_batches.append(item)
         if len(pending_batches) >= 30:
             break
+
     export_companies = (
         Company.objects.filter(is_active=True).order_by("name")
         if profile == "insured_roster" else Company.objects.none()
@@ -2110,29 +2143,22 @@ def profile_import(request, profile):
         ).order_by("-reviewed_at")[:20]
         if profile == "insured_roster" else ImportBatch.objects.none()
     )
-    recent_error_batches = (
-        ImportBatch.objects.filter(
-            source_type=profile, invalid_rows__gt=0
-        ).select_related("uploaded_by").order_by("-created_at")[:20]
-        if profile in {"insured_roster", "claims"} else ImportBatch.objects.none()
+    confirm_available = bool(
+        batch and batch.status == ImportBatch.Status.VALIDATED
+        and batch.valid_rows and _can_review_batch(request.user, batch)
+        and (profile != "insured_roster" or batch.invalid_rows == 0)
+        and (batch.uploaded_by_id != request.user.pk or profile == "insured_roster")
     )
     return render(request, "imports/profile_import.html", {
-        "recent_error_batches": recent_error_batches,
         "export_companies": export_companies,
         "processed_roster_batches": processed_roster_batches,
         "profile_code": profile,
         "profile": spec,
         "form": form,
         "batch": batch,
-        "errors": errors[:100],
-        "preview_rows": preview_rows,
-        "confirm_available": bool(
-            batch and batch.valid_rows and _can_review(request.user, profile)
-            and (profile != "insured_roster" or batch.invalid_rows == 0)
-            and (batch.uploaded_by_id != request.user.pk or profile == "insured_roster")
-        ),
+        "approval_rows": approval_rows,
+        "confirm_available": confirm_available,
         "pending_batches": pending_batches,
-        "can_confirm_batches": _can_review(request.user, profile),
         "insured_roster": profile == "insured_roster",
     })
 
