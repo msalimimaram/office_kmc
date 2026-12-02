@@ -142,6 +142,8 @@ class FlexiblePeopleRosterImportTests(TestCase):
             reverse("people_import"),
             {"header_row": 1, **self._mapping(), "file": self._workbook_upload([self._row()])},
         )
+        self.assertEqual(response.status_code, 302)
+        response = client.get(response.url)
         self.assertEqual(response.status_code, 200)
         batch = ImportBatch.objects.get(source_type="people_roster")
         self.assertEqual(batch.valid_rows, 1)
@@ -295,6 +297,8 @@ class FlexiblePeopleRosterImportTests(TestCase):
                 ]),
             },
         )
+        self.assertEqual(response.status_code, 302)
+        response = self.client.get(response.url)
         self.assertEqual(response.status_code, 200)
         batch = ImportBatch.objects.get(source_type="people_roster")
         self.assertEqual(batch.valid_rows, 2)
@@ -440,6 +444,8 @@ class SpecialistAssetImportTests(TestCase):
             reverse("asset_import"),
             self._asset_post_data(self._asset_row()),
         )
+        self.assertEqual(response.status_code, 302)
+        response = self.client.get(response.url)
         self.assertEqual(response.status_code, 200)
         batch = ImportBatch.objects.get(source_type="assets")
         self.assertEqual(batch.valid_rows, 1)
@@ -485,6 +491,8 @@ class SpecialistAssetImportTests(TestCase):
             reverse("asset_import"),
             self._asset_post_data(self._asset_row(asset_code="AST-XLS-OUT-001")),
         )
+        self.assertEqual(response.status_code, 302)
+        response = self.client.get(response.url)
         self.assertEqual(response.status_code, 200)
         batch = ImportBatch.objects.get(source_type="assets")
         self.assertEqual(batch.valid_rows, 0)
