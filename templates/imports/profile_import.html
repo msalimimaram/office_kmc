@@ -17,6 +17,49 @@
   </div>
 </div>
 
+{% if insured_roster %}
+<section class="panel">
+  <h2>خروجی و گزارش فهرست بیمه‌شدگان</h2>
+  <p class="muted">خروجی از اطلاعات فعلی ثبت‌شده در سامانه تهیه می‌شود. می‌توانید کل بیمه‌شدگان، افراد یک شرکت، سرپرستان یا افراد تحت تکفل را دریافت کنید؛ همچنین می‌توانید فقط اشخاص ثبت‌شده در یک عملیات موفق را خروجی بگیرید.</p>
+  <form method="get" action="{% url 'insured_roster_export' %}" class="form-grid">
+    <div class="form-row">
+      <label for="export-company">شرکت</label>
+      <select id="export-company" name="company">
+        <option value="">همه شرکت‌ها</option>
+        {% for company in export_companies %}
+          <option value="{{ company.pk }}">{{ company.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-row">
+      <label for="export-person-type">نوع بیمه‌شده</label>
+      <select id="export-person-type" name="person_type">
+        <option value="all">همه</option>
+        <option value="primary">فقط سرپرستان / بیمه‌شده اصلی</option>
+        <option value="dependent">فقط افراد تحت تکفل</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label for="export-status">وضعیت</label>
+      <select id="export-status" name="status">
+        <option value="active">فقط اشخاص فعال</option>
+        <option value="all">همه اشخاص بیمه‌شده، حتی غیرفعال</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label for="export-batch">عملیات واردسازی موفق (اختیاری)</label>
+      <select id="export-batch" name="batch_id">
+        <option value="">کل اطلاعات مطابق فیلترها</option>
+        {% for item in processed_roster_batches %}
+          <option value="{{ item.pk }}">{{ item.batch_number }} — {{ item.reviewed_at|date:"Y/m/d H:i" }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button class="btn primary" type="submit">دانلود خروجی اکسل بیمه‌شدگان</button>
+  </form>
+</section>
+{% endif %}
+
 <section class="panel">
   {% if profile.fixed_columns %}
     <h2>۱. بارگذاری فایل با قالب ثابت</h2>
@@ -61,6 +104,9 @@
   {% if errors %}
     <h3>ردیف‌های نیازمند اصلاح (حداکثر ۱۰۰ پیام)</h3>
     <ul class="error-list">{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if batch.invalid_rows and batch.error_rows %}
+    <p><a class="btn secondary" href="{% url 'import_batch_errors_export' batch.pk %}">دانلود اکسل ردیف‌های خطادار با مشخص‌کردن سلول‌های معیوب</a></p>
   {% endif %}
   {% if profile_code == "insured_roster" and batch.valid_rows > 30 %}
     <p class="notice info">برای جلوگیری از سنگین شدن صفحه، فقط ۳۰ ردیف اول نمایش داده می‌شود. کل {{ batch.valid_rows }} ردیف در پیش‌نمایش ذخیره شده‌اند. تغییر مشخصات اشخاص موجود فقط برای فیلدهایی اعمال می‌شود که در همین پیش‌نمایش صریحاً تأیید کنید؛ سایر اختلاف‌ها در تاریخچه ثبت می‌شوند اما روی مشخصات جاری اعمال نخواهند شد.</p>
