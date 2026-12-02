@@ -1165,6 +1165,9 @@ class InsurerFormatRosterImportTests(TestCase):
         self.assertEqual(source["C3"].fill.fgColor.rgb[-6:], "F4CCCC")
         self.assertEqual(workbook["گزارش خطاها"].max_row, 3)
         workbook.close()
+        batch.refresh_from_db()
+        self.assertEqual(batch.error_rows, [])
+        self.assertEqual(batch.result_report, "")
 
     def test_claims_import_restores_leading_zeroes_lost_by_numeric_excel_cells(self):
         self.assertEqual(_claims_national_id(12345701), "0012345701")
