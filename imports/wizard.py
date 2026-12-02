@@ -1841,9 +1841,13 @@ def insured_roster_export(request):
             status=ImportBatch.Status.PROCESSED,
         ).exists():
             raise PermissionDenied("عملیات واردسازی انتخاب‌شده معتبر یا نهایی‌شده نیست.")
-        person_ids = InsuredRosterRecord.objects.filter(
-            batch_id=int(batch_id)
-        ).values_list("person_id", flat=True).distinct()
+        batch_records = InsuredRosterRecord.objects.filter(batch_id=int(batch_id))
+        batch_scope = request.GET.get("batch_scope", "all")
+        if batch_scope == "new":
+            batch_records = batch_records.filter(person_before={})
+        elif batch_scope != "all":
+            raise PermissionDenied("محدوده خروجی عملیات معتبر نیست.")
+        person_ids = batch_records.values_list("person_id", flat=True).distinct()
         queryset = queryset.filter(pk__in=person_ids)
 
     workbook = Workbook()
