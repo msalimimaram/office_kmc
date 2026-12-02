@@ -1930,32 +1930,57 @@ def import_batch_errors_export(request, batch_id):
     finally:
         batch.file.close()
     sheet = workbook.active
+    header_row = int(batch.column_mapping.get("_header_row") or 1)
+    original_max_column = max(sheet.max_column, 1)
+    valid_error_rows = {}
+    for item in error_rows:
+        try:
+            row_number = int(item.get("row_number") or 0)
+        except (TypeError, ValueError):
+            continue
+        if header_row < row_number <= sheet.max_row:
+            valid_error_rows[row_number] = item
+    if not valid_error_rows:
+        workbook.close()
+        raise PermissionDenied("شماره ردیف قابل استخراج برای خطاها وجود ندارد؛ فایل اصلی بدون تغییر باقی ماند.")
+
+    # The downloadable workbook must contain ONLY rejected rows, not the
+    # successful rows from the original upload. Keep the original header and
+    # preserve each source row number in a dedicated column.
+    rejected_source_rows = set(valid_error_rows)
+    for row_number in range(sheet.max_row, header_row, -1):
+        if row_number not in rejected_source_rows:
+            sheet.delete_rows(row_number, 1)
+
     red_fill = PatternFill("solid", fgColor="F4CCCC")
     red_font = Font(color="9C0006", bold=True)
+    original_row_column = original_max_column + 1
+    error_text_column = original_max_column + 2
+    sheet.cell(header_row, original_row_column, "شماره ردیف اصلی فایل")
+    sheet.cell(header_row, error_text_column, "شرح خطا")
     error_sheet = workbook.create_sheet("گزارش خطاها")
     error_sheet.append(["شماره ردیف فایل", "شرح خطا", "ستون‌های نیازمند اصلاح"])
     for cell in error_sheet[1]:
         cell.font = Font(bold=True, color="FFFFFF")
         cell.fill = PatternFill("solid", fgColor="243B53")
 
-    for item in error_rows:
-        row_number = int(item.get("row_number") or 0)
-        if row_number < 1 or row_number > sheet.max_row:
-            continue
+    for target_row, (source_row, item) in enumerate(sorted(valid_error_rows.items()), start=header_row + 1):
         columns = [int(value) for value in item.get("columns", []) if str(value).isdigit()]
         if not columns:
-            columns = list(range(1, max(sheet.max_column, 1) + 1))
+            columns = list(range(1, original_max_column + 1))
         for column_number in columns:
-            if 1 <= column_number <= sheet.max_column:
-                cell = sheet.cell(row=row_number, column=column_number)
+            if 1 <= column_number <= original_max_column:
+                cell = sheet.cell(row=target_row, column=column_number)
                 cell.fill = red_fill
                 cell.font = red_font
+        sheet.cell(target_row, original_row_column, source_row)
+        sheet.cell(target_row, error_text_column, item.get("message", ""))
         error_sheet.append([
-            row_number,
+            source_row,
             item.get("message", ""),
             ", ".join(get_column_letter(value) for value in columns),
         ])
-    sheet.freeze_panes = "A2"
+    sheet.freeze_panes = f"A{header_row + 1}"
     sheet.auto_filter.ref = sheet.dimensions
     error_sheet.freeze_panes = "A2"
     error_sheet.auto_filter.ref = error_sheet.dimensions
@@ -3082,6 +3107,21 @@ def profile_import_confirm(request, batch_id):
             )
     except (IntegrityError, ValidationError, ValueError, PermissionDenied) as exc:
         messages.error(request, f"ثبت نهایی انجام نشد؛ هیچ ردیفی ثبت نشد: {exc}")
+        return redirect("profile_import", profile=profile)
+    except Exception:
+        # Keep unexpected persistence failures visible to operators while the
+        # surrounding atomic block rolls back every domain write.
+        import logging
+        logging.getLogger(__name__).exception(
+            "Unexpected failure while confirming import batch %s (%s)",
+            batch_id, profile,
+        )
+        messages.error(
+            request,
+            "ثبت نهایی به علت خطای داخلی انجام نشد و هیچ بخشی از عملیات ذخیره نماند. "
+            "شماره عملیات را برای بررسی فنی نگه دارید: "
+            f"{batch.batch_number}",
+        )
         return redirect("profile_import", profile=profile)
     messages.success(request, f"ثبت نهایی انجام شد: {batch.valid_rows} ردیف؛ {batch.invalid_rows} ردیف دارای خطا وارد نشد.")
     return redirect("profile_import", profile=profile)
