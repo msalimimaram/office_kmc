@@ -55,6 +55,13 @@
         {% endfor %}
       </select>
     </div>
+    <div class="form-row">
+      <label for="export-batch-scope">محدوده خروجی عملیات</label>
+      <select id="export-batch-scope" name="batch_scope">
+        <option value="all">همه اشخاص موجود در فایل تأییدشده</option>
+        <option value="new">فقط اشخاصی که برای نخستین بار اضافه شدند</option>
+      </select>
+    </div>
     <button class="btn primary" type="submit">دانلود خروجی اکسل بیمه‌شدگان</button>
   </form>
 </section>
