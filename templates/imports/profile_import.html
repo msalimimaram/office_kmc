@@ -8,27 +8,26 @@
     {% endfor %}
   </section>
 {% endif %}
+
 <div class="page-heading">
   <div>
-    <p class="eyebrow">پروفایل ورود: {{ profile_code }}</p>
+    <p class="eyebrow">مرکز ورود اطلاعات</p>
     <h1>{{ profile.title }}</h1>
     <p class="muted">{{ profile.description }}</p>
-    <p><a href="{% url 'import_center' %}">بازگشت به مرکز ورود</a> · <a href="{% url 'import_sample' profile_code %}">مشاهده نمونه مورد قبول</a> · <a href="{% url 'import_template' profile_code %}">دانلود فایل نمونه Excel</a></p>
+    <p><a href="{% url 'import_center' %}">بازگشت به مرکز ورود</a></p>
   </div>
 </div>
 
 {% if insured_roster %}
 <section class="panel">
-  <h2>خروجی و گزارش فهرست بیمه‌شدگان</h2>
-  <p class="muted">خروجی از اطلاعات فعلی ثبت‌شده در سامانه تهیه می‌شود. می‌توانید کل بیمه‌شدگان، افراد یک شرکت، سرپرستان یا افراد تحت تکفل را دریافت کنید؛ همچنین می‌توانید فقط اشخاص ثبت‌شده در یک عملیات موفق را خروجی بگیرید.</p>
+  <h2>خروجی فهرست بیمه‌شدگان ثبت‌شده</h2>
+  <p class="muted">این خروجی فقط اطلاعاتی را شامل می‌شود که ثبت نهایی شده‌اند.</p>
   <form method="get" action="{% url 'insured_roster_export' %}" class="form-grid">
     <div class="form-row">
       <label for="export-company">شرکت</label>
       <select id="export-company" name="company">
         <option value="">همه شرکت‌ها</option>
-        {% for company in export_companies %}
-          <option value="{{ company.pk }}">{{ company.name }}</option>
-        {% endfor %}
+        {% for company in export_companies %}<option value="{{ company.pk }}">{{ company.name }}</option>{% endfor %}
       </select>
     </div>
     <div class="form-row">
@@ -47,12 +46,10 @@
       </select>
     </div>
     <div class="form-row">
-      <label for="export-batch">عملیات واردسازی موفق (اختیاری)</label>
+      <label for="export-batch">عملیات موفق</label>
       <select id="export-batch" name="batch_id">
         <option value="">کل اطلاعات مطابق فیلترها</option>
-        {% for item in processed_roster_batches %}
-          <option value="{{ item.pk }}">{{ item.batch_number }} — {{ item.reviewed_at|date:"Y/m/d H:i" }}</option>
-        {% endfor %}
+        {% for item in processed_roster_batches %}<option value="{{ item.pk }}">{{ item.batch_number }} — {{ item.reviewed_at|date:"Y/m/d H:i" }}</option>{% endfor %}
       </select>
     </div>
     <div class="form-row">
@@ -62,27 +59,21 @@
         <option value="new">فقط اشخاصی که برای نخستین بار اضافه شدند</option>
       </select>
     </div>
-    <button class="btn primary" type="submit">دانلود خروجی اکسل بیمه‌شدگان</button>
+    <button class="btn secondary" type="submit">دانلود اکسل بیمه‌شدگان</button>
   </form>
 </section>
 {% endif %}
 
 <section class="panel">
-  {% if profile.fixed_columns %}
-    <h2>۱. بارگذاری فایل با قالب ثابت</h2>
-  {% else %}
-    <h2>۱. انتخاب فایل و تنظیم ستون‌ها</h2>
-  {% endif %}
+  <h2>بارگذاری فایل اکسل</h2>
   {% if insured_roster %}
-    <p>این مسیر برای قالب مستقیم فهرست بیمه‌گر است و ستون‌های ثابت A تا AF را می‌خواند. کد ملی هر شخص باید یکتا باشد؛ ارتباط افراد فرعی فقط از طریق ستون «کد بیمه‌شده اصلی» به کد بیمه‌شده فرد اصلی برقرار می‌شود. کد شرکت باید با نام شرکت فعال ثبت‌شده در سامانه تطبیق داشته باشد. فایل، اطلاعات را فقط پیش‌نمایش می‌کند و تا تأیید مدیر سامانه هیچ رکوردی ایجاد یا اصلاح نمی‌شود.</p>
-  {% elif profile_code == "people_roster" %}
-    <p>برای افزایش تعداد، از <code>add_employee</code> یا <code>add_dependent</code> استفاده کنید. برای کاهش، <code>end_employment</code> را انتخاب کنید؛ سابقه حذف فیزیکی نمی‌شود. اصلاح مشخصات فردی باید از مسیر درخواست اصلاح اطلاعات انجام شود.</p>
+    <p>قالب ثابت بیمه‌گر (ستون‌های A تا AF). در صورت وجود حتی یک ردیف خطادار، کل فایل ثبت نمی‌شود. اطلاعات اشخاص موجود نیز بدون تأیید صریح مدیر سامانه تغییر نخواهد کرد.</p>
   {% elif profile_code == "claims" %}
-    <p>این مسیر، فایل ثابت ۱۵ ستونی خسارت‌ها را می‌خواند. هر ردیف یک قلم هزینه است و شماره پرونده می‌تواند در چند ردیف تکرار شود. وضعیت «پرداخت» به‌عنوان سابقه پرداخت در دفترکل ثبت می‌شود؛ وضعیت «در دست پرداخت» فقط مبلغ قابل پرداخت را نگه می‌دارد و پرداخت‌شده محسوب نمی‌شود. نام کارگزاری/مرکز درمانی فقط مرجع منبع است و به‌عنوان بیمه‌گر یا شماره قرارداد فرض نمی‌شود. هیچ انتقال وجهی انجام نمی‌شود.</p>
-  {% elif profile_code == "assets" %}
-    <p>این ورودی برای کارشناسان رشته‌های مرتبط است. مالک دارایی باید دقیقاً یک شرکت یا یک شخص باشد، قرارداد باید فعال و در محدوده همان مالک باشد و تاریخ بیمه‌نامه داخل بازه قرارداد قرار بگیرد. بعد از تأیید فایل، ارزیابی و دوره بیمه‌نامه جداگانه به گردش تصویب می‌روند و پوشش مستقیماً فعال نمی‌شود.</p>
+    <p>قالب ثابت ۱۵ ستونی خسارت؛ هر ردیف یک قلم هزینه است و تکرار شماره پرونده مجاز است. ردیف‌های معتبر پس از تأیید ثبت می‌شوند.</p>
+  {% elif profile_code == "people_roster" %}
+    <p>فایل مطابق قالب تعیین‌شده بارگذاری شود. تغییر اطلاعات اشخاص موجود از این مسیر انجام نمی‌شود.</p>
   {% else %}
-    <p>قراردادها در این مرحله فقط به‌صورت پیش‌نویس ساخته و برای تصویب رئیس اداره یا مدیر سامانه ارسال می‌شوند؛ اکسل باعث فعال شدن قرارداد نمی‌شود.</p>
+    <p>فایل مطابق قالب تعیین‌شده بارگذاری شود. تا زمان تأیید نهایی، داده‌ای در سامانه ثبت نخواهد شد.</p>
   {% endif %}
   <form method="post" enctype="multipart/form-data">
     {% csrf_token %}
@@ -95,150 +86,76 @@
       </div>
     {% endfor %}
     {% if form.non_field_errors %}<div class="error-list">{{ form.non_field_errors }}</div>{% endif %}
-    <button class="btn primary" type="submit">اعتبارسنجی و ساخت پیش‌نمایش</button>
+    <button class="btn primary" type="submit">بررسی فایل بارگذاری‌شده</button>
   </form>
 </section>
 
 {% if batch %}
 <section class="panel">
-  <p class="eyebrow">عملیات {{ batch.batch_number }}</p>
-  <h2>۲. پیش‌نمایش و نتیجه اعتبارسنجی</h2>
+  <p class="eyebrow">شناسه عملیات: {{ batch.batch_number }}</p>
+  <h2>نتیجه بررسی همین بارگذاری</h2>
   <div class="stats">
-    <article class="stat"><div><span class="muted">کل ردیف‌های بررسی‌شده</span><strong>{{ batch.total_rows }}</strong></div></article>
+    <article class="stat"><div><span class="muted">کل ردیف‌ها</span><strong>{{ batch.total_rows }}</strong></div></article>
     <article class="stat"><div><span class="muted">قابل ثبت</span><strong>{{ batch.valid_rows }}</strong></div></article>
-    <article class="stat"><div><span class="muted">دارای خطا</span><strong>{{ batch.invalid_rows }}</strong></div></article>
+    <article class="stat"><div><span class="muted">نیازمند اصلاح</span><strong>{{ batch.invalid_rows }}</strong></div></article>
   </div>
-  {% if errors %}
-    <h3>ردیف‌های نیازمند اصلاح (حداکثر ۱۰۰ پیام)</h3>
-    <ul class="error-list">{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>
-  {% endif %}
-  {% if batch.invalid_rows and batch.error_rows %}
-    <p><a class="btn secondary" href="{% url 'import_batch_errors_export' batch.pk %}">دانلود اکسل ردیف‌های خطادار با مشخص‌کردن سلول‌های معیوب</a></p>
-  {% endif %}
-  {% if profile_code == "insured_roster" and batch.valid_rows > 30 %}
-    <p class="notice info">برای جلوگیری از سنگین شدن صفحه، فقط ۳۰ ردیف اول نمایش داده می‌شود. کل {{ batch.valid_rows }} ردیف در پیش‌نمایش ذخیره شده‌اند. تغییر مشخصات اشخاص موجود فقط برای فیلدهایی اعمال می‌شود که در همین پیش‌نمایش صریحاً تأیید کنید؛ سایر اختلاف‌ها در تاریخچه ثبت می‌شوند اما روی مشخصات جاری اعمال نخواهند شد.</p>
-  {% endif %}
-  {% if preview_rows %}
-    <h3>نمونه داده‌های تبدیل‌شده (حداکثر ۳۰ ردیف)</h3>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          {% if insured_roster %}
-            <tr><th>ردیف</th><th>نوع</th><th>کد بیمه‌شده</th><th>کد بیمه‌شده اصلی</th><th>کد ملی</th><th>نام</th><th>شرکت</th><th>بیمه‌نامه</th><th>دوره پوشش</th><th>وضعیت</th></tr>
-          {% elif profile_code == "people_roster" %}
-            <tr><th>ردیف فایل</th><th>عملیات</th><th>کد ملی</th><th>نام</th><th>نام خانوادگی</th><th>شرکت</th></tr>
-          {% elif profile_code == "claims" %}
-            <tr><th>ردیف فایل</th><th>شماره پرونده</th><th>نام بیمار</th><th>کد ملی بیمار</th><th>نام بیمه‌شده اصلی</th><th>کد ملی اصلی</th><th>گروه هزینه</th><th>تاریخ ثبت</th><th>تاریخ هزینه</th><th>بیمه‌گذار/مرکز منبع</th><th>تاریخ پرداخت منبع</th><th>اظهارشده</th><th>تأییدشده</th><th>پرداختی</th><th>وضعیت</th></tr>
-          {% elif profile_code == "assets" %}
-            <tr><th>ردیف فایل</th><th>کد دارایی</th><th>عنوان</th><th>نوع دارایی</th><th>مالک</th><th>قرارداد</th><th>بیمه‌نامه</th><th>ارزش بیمه‌شده</th><th>ارزش روز</th></tr>
-          {% else %}
-            <tr><th>ردیف فایل</th><th>شماره قرارداد</th><th>عنوان</th><th>بیمه‌گر</th><th>رشته</th><th>شرکت‌ها</th><th>تاریخ اثر</th></tr>
-          {% endif %}
-        </thead>
-        <tbody>
-          {% for row in preview_rows %}
-          <tr>
-            {% if insured_roster %}
-              <td>{{ row.source_file_row }}</td>
-              <td>{% if row.relationship == "employee" %}اصلی{% else %}تحت تکفل{% endif %}</td>
-              <td>{{ row.member_code }}</td><td>{{ row.primary_member_code }}</td><td>{{ row.national_id }}</td>
-              <td>{{ row.source_data.fields.first_name }} {{ row.source_data.fields.last_name }}</td>
-              <td>{{ row.company_name }}</td><td>{{ row.policy_number }}</td>
-              <td>{{ row.coverage_start }} تا {{ row.coverage_end }}</td>
-              <td>{% if row.is_existing %}موجود؛ {{ row.change_count }} اختلاف{% else %}جدید{% endif %}</td>
-            {% elif profile_code == "people_roster" %}
-              <td>{{ row.source_row }}</td><td>{{ row.action }}</td><td>{{ row.national_id }}</td><td>{{ row.first_name }}</td><td>{{ row.last_name }}</td><td>{{ row.company_code }}</td>
-            {% elif profile_code == "claims" %}
-              <td>{{ row.source_file_row }}</td><td>{{ row.source_claim_number }}</td><td>{{ row.patient_name }}</td><td>{{ row.national_id }}</td>
-              <td>{{ row.primary_insured_name }}</td><td>{{ row.primary_national_id }}</td><td>{{ row.service_type }}</td>
-              <td>{{ row.registered_date }}</td><td>{{ row.service_date }}</td><td>{{ row.source_organization }}</td>
-              <td>{{ row.source_payment_date|default:"—" }}</td><td>{{ row.requested_amount }}</td>
-              <td>{{ row.assessed_amount }}</td><td>{{ row.payable_amount }}</td><td>{{ row.source_status }}</td>
-            {% elif profile_code == "assets" %}
-              <td>{{ row.source_row }}</td><td>{{ row.asset_code }}</td><td>{{ row.name }}</td><td>{{ row.asset_type }}</td>
-              <td>{% if row.owner_type == "company" %}{{ row.company_code }}{% else %}{{ row.owner_national_id }}{% endif %}</td>
-              <td>{{ row.contract_number }}</td><td>{{ row.policy_number }}</td><td>{{ row.insured_value }}</td><td>{{ row.market_value }}</td>
-            {% else %}
-              <td>{{ row.source_row }}</td><td>{{ row.code }}</td><td>{{ row.title }}</td><td>{{ row.insurer_name }}</td><td>{{ row.line }}</td><td>{{ row.company_codes|join:", " }}</td><td>{{ row.effective_date }}</td>
-            {% endif %}
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  {% endif %}
-  {% if confirm_available %}
+
+  <div class="action-row">
+    {% if batch.invalid_rows and batch.error_rows %}
+      <a class="btn secondary" href="{% url 'import_batch_errors_export' batch.pk %}">دانلود اکسل ردیف‌های خطادار</a>
+    {% endif %}
+    <a class="btn secondary" href="{% url 'profile_import' profile_code %}">بارگذاری مجدد فایل اصلاح‌شده</a>
+  </div>
+
+  {% if insured_roster and batch.invalid_rows %}
+    <p class="notice warning">به دلیل وجود خطا، ثبت کل فهرست مسدود است. فایل خطاها را دریافت و اصلاح کنید؛ سپس فایل اصلاح‌شده را دوباره بارگذاری کنید. هیچ ردیفی از این فایل ثبت نشده است.</p>
+  {% elif confirm_available %}
+    {% if insured_roster and approval_rows %}
+      <h3>تغییرات اشخاصی که قبلاً ثبت شده‌اند</h3>
+      <p class="muted">فقط تغییراتی اعمال می‌شوند که صریحاً علامت بزنید. سایر مقادیر جاری حفظ می‌شوند و اختلاف‌ها در سابقه نسخه‌دار باقی می‌مانند.</p>
+    {% endif %}
     <form method="post" action="{% url 'profile_import_confirm' batch.pk %}">
       {% csrf_token %}
-      {% if insured_roster %}
-        <h3>انتخاب تغییرات مجاز برای اشخاصی که قبلاً ثبت شده‌اند</h3>
-        <p class="notice info">برای هر اختلاف، فقط در صورت تأیید صریح، گزینه مربوط را علامت بزنید. گزینه‌های بدون علامت در اطلاعات اصلی شخص اعمال نمی‌شوند؛ مقدار قبل و پیشنهاد جدید همراه با تصمیم شما در تاریخچه نسخه‌دار باقی می‌ماند. ردیف‌های جدید با تأیید این فایل ثبت می‌شوند.</p>
-        <p class="notice warning">نکته ثبت نهایی: پیش‌نمایش به‌تنهایی اطلاعات را وارد پایگاه داده نمی‌کند. پس از بررسی این صفحه، دکمه «تأیید و ثبت نهایی ردیف‌های معتبر» را در انتهای فرم بزنید. اگر فایل حتی یک ردیف خطادار داشته باشد، طبق قاعده یکپارچگی فهرست بیمه‌شدگان، کل فایل تا اصلاح خطاها ثبت نخواهد شد.</p>
-        {% for row in preview_rows %}
-          {% if row.is_existing and row.change_items %}
-            <article class="response-box">
-              <strong>ردیف {{ row.source_row }} — {{ row.source_data.fields.first_name }} {{ row.source_data.fields.last_name }} — {{ row.national_id }}</strong>
-              {% for change in row.change_items %}
-                <div class="form-row">
-                  <label><input type="checkbox" name="approve_{{ row.source_row }}_{{ change.key }}" value="1"> تأیید اعمال «{{ change.label }}»</label>
-                  <small class="muted">مقدار فعلی: {{ change.old|default:"—" }} · مقدار پیشنهادی: {{ change.new|default:"—" }}</small>
-                </div>
-              {% endfor %}
-            </article>
-          {% elif row.is_existing %}
-            <p class="muted">ردیف {{ row.source_row }}: شخص موجود است و اختلافی برای فیلدهای قابل مقایسه یافت نشد؛ فقط نسخه منبع و پوشش ثبت می‌شود.</p>
-          {% endif %}
-        {% endfor %}
-      {% elif profile_code == "claims" %}
-        <p class="notice info">با تأیید مستقل، هر قلم هزینه به‌عنوان یک رکورد خسارت ثبت می‌شود. فقط ردیف‌هایی که در منبع وضعیت «پرداخت» دارند، رویداد پرداخت خواهند داشت؛ این فرایند انتقال وجه انجام نمی‌دهد.</p>
-      {% else %}
-        <p class="notice info">بارگذار این فایل نمی‌تواند آن را تأیید کند. تأیید نهایی توسط کاربر مجاز دیگری انجام می‌شود.</p>
+      {% for row in approval_rows %}
+        <article class="response-box">
+          <strong>ردیف {{ row.source_row }} — {{ row.source_data.fields.first_name }} {{ row.source_data.fields.last_name }} — {{ row.national_id }}</strong>
+          {% for change in row.change_items %}
+            <div class="form-row">
+              <label><input type="checkbox" name="approve_{{ row.source_row }}_{{ change.key }}" value="1"> تأیید اعمال «{{ change.label }}»</label>
+              <small class="muted">مقدار فعلی: {{ change.old|default:"—" }} · مقدار پیشنهادی: {{ change.new|default:"—" }}</small>
+            </div>
+          {% endfor %}
+        </article>
+      {% endfor %}
+      {% if profile_code == "claims" %}
+        <p class="muted">با تأیید، اقلام هزینه معتبر ثبت می‌شوند؛ این عملیات انتقال وجه انجام نمی‌دهد.</p>
       {% endif %}
-      <label for="review_note">یادداشت تأییدکننده</label>
-      <textarea id="review_note" name="review_note" rows="3"></textarea>
-      <button class="btn primary" type="submit">تأیید و ثبت نهایی ردیف‌های معتبر</button>
+      <label for="review_note">یادداشت تأییدکننده (اختیاری)</label>
+      <textarea id="review_note" name="review_note" rows="2"></textarea>
+      <p class="notice warning">توجه: تا زدن دکمه زیر هیچ داده‌ای ثبت نشده است.</p>
+      <button class="btn primary" type="submit">ثبت نهایی {{ batch.valid_rows }} ردیف معتبر</button>
     </form>
-  {% elif insured_roster and batch.invalid_rows %}
-    <p class="notice warning">این فایل دارای ردیف نامعتبر است؛ برای جلوگیری از ورود ناقص اعضای خانواده، ثبت نهایی کل فایل مسدود شده است. خطاها را اصلاح و فایل را دوباره بارگذاری کنید.</p>
   {% elif batch.valid_rows %}
-    <p class="notice info">پیش‌نمایش ذخیره شد. پس از ورود یک تأییدکننده مستقل و مجاز، ثبت نهایی انجام می‌شود.</p>
+    <p class="notice info">این فایل برای تأیید نهایی در اختیار تأییدکننده مجاز قرار می‌گیرد. تا آن زمان داده‌ای ثبت نشده است.</p>
   {% else %}
     <p class="notice warning">هیچ ردیف معتبری برای ثبت وجود ندارد. فایل را اصلاح و دوباره بارگذاری کنید.</p>
   {% endif %}
 </section>
 {% endif %}
 
-{% if recent_error_batches %}
-<section class="panel">
-  <h2>فایل‌های دارای ردیف خطادار</h2>
-  <p class="muted">گزارش خطاها حتی پس از خروج از صفحه نیز در دسترس است. فایل اصلی با سلول‌های معیوب قرمز و برگه جداگانه شرح خطاها دانلود می‌شود.</p>
-  {% for item in recent_error_batches %}
-    <article class="response-box">
-      <strong>{{ item.batch_number }}</strong>
-      <p>بارگذار: {{ item.uploaded_by.get_full_name|default:item.uploaded_by.username }} · {{ item.created_at|date:"Y/m/d H:i" }}</p>
-      <p>قابل ثبت: {{ item.valid_rows }} · دارای خطا: {{ item.invalid_rows }} · وضعیت: {{ item.get_status_display }}</p>
-      {% if item.error_rows %}
-        <a class="btn secondary" href="{% url 'import_batch_errors_export' item.pk %}">دانلود اکسل ردیف‌های خطادار</a>
-      {% endif %}
-    </article>
-  {% endfor %}
-</section>
-{% endif %}
-
 {% if pending_batches %}
 <section class="panel">
-  <h2>فایل‌های در انتظار بررسی</h2>
+  <h2>درخواست‌های ورود اطلاعات در انتظار تأیید شما</h2>
   {% for item in pending_batches %}
     <article class="response-box">
       <strong>{{ item.batch_number }}</strong>
-      <p>بارگذار: {{ item.uploaded_by.get_full_name|default:item.uploaded_by.username }} · {{ item.created_at }}</p>
-      <p>قابل ثبت: {{ item.valid_rows }} · دارای خطا: {{ item.invalid_rows }}</p>
+      <p>بارگذار: {{ item.uploaded_by.get_full_name|default:item.uploaded_by.username }} · ردیف قابل ثبت: {{ item.valid_rows }}</p>
       {% if item.can_confirm and item.valid_rows %}
         <form method="post" action="{% url 'profile_import_confirm' item.pk %}">
           {% csrf_token %}
-          <label>یادداشت بررسی</label>
+          <label>یادداشت بررسی (اختیاری)</label>
           <textarea name="review_note" rows="2"></textarea>
-          <button class="btn primary" type="submit">تأیید این فایل</button>
+          <button class="btn primary" type="submit">تأیید و ثبت این فایل</button>
         </form>
       {% endif %}
     </article>
