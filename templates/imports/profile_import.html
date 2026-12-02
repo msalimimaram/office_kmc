@@ -96,8 +96,8 @@
   <h2>نتیجه بررسی همین بارگذاری</h2>
   <div class="stats">
     <article class="stat"><div><span class="muted">کل ردیف‌ها</span><strong>{{ batch.total_rows }}</strong></div></article>
-    <article class="stat"><div><span class="muted">قابل ثبت</span><strong>{{ batch.valid_rows }}</strong></div></article>
-    <article class="stat"><div><span class="muted">نیازمند اصلاح</span><strong>{{ batch.invalid_rows }}</strong></div></article>
+    <article class="stat"><div><span class="muted">{% if insured_roster and batch.invalid_rows %}ردیف سالم (فعلاً غیرقابل ثبت){% else %}قابل ثبت پس از تأیید{% endif %}</span><strong>{{ batch.valid_rows }}</strong></div></article>
+    <article class="stat"><div><span class="muted">ردیف خطادار{% if insured_roster %} (مانع ثبت کل فایل){% endif %}</span><strong>{{ batch.invalid_rows }}</strong></div></article>
   </div>
 
   <div class="action-row">
@@ -108,7 +108,7 @@
   </div>
 
   {% if insured_roster and batch.invalid_rows %}
-    <p class="notice warning">به دلیل وجود خطا، ثبت کل فهرست مسدود است. فایل خطاها را دریافت و اصلاح کنید؛ سپس فایل اصلاح‌شده را دوباره بارگذاری کنید. هیچ ردیفی از این فایل ثبت نشده است.</p>
+    <p class="notice warning">به دلیل وجود {{ batch.invalid_rows }} ردیف خطادار، طبق قاعده فهرست بیمه‌شدگان هیچ ردیفی از این فایل ذخیره نمی‌شود؛ حتی ردیف‌های سالم نیز تا زمان رفع همه خطاها ثبت نخواهند شد. فقط ردیف‌های خطادار را از دکمه دانلود دریافت کنید، اصلاح کنید و فایل کامل را دوباره بارگذاری کنید.</p>
   {% elif confirm_available %}
     {% if insured_roster and approval_rows %}
       <h3>تغییرات اشخاصی که قبلاً ثبت شده‌اند</h3>
