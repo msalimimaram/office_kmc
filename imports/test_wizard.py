@@ -1144,6 +1144,34 @@ class InsurerFormatRosterImportTests(TestCase):
         self.assertEqual(dependent_book.active["A2"].value, "0012345782")
         dependent_book.close()
 
+    def test_error_export_contains_only_rejected_roster_rows(self):
+        valid_row = self._row(national_id="0012345791")
+        invalid_row = self._row(
+            member_code="10002",
+            primary_code="99999",
+            national_id="0012345792",
+            insured_type="فرعی",
+            relationship="دختر",
+            first_name="سارا",
+            mobile="",
+            iban="",
+        )
+        batch = self._upload_rows([valid_row, invalid_row])
+        self.assertEqual(batch.valid_rows, 1)
+        self.assertEqual(batch.invalid_rows, 1)
+        self.assertEqual(batch.status, ImportBatch.Status.FAILED)
+
+        response = self.client.get(reverse("import_batch_errors_export", args=[batch.pk]))
+        self.assertEqual(response.status_code, 200)
+        workbook = load_workbook(BytesIO(response.content), data_only=True)
+        source = workbook.active
+        self.assertEqual(source.max_row, 2, "خروجی باید فقط سرستون و ردیف خطادار را داشته باشد.")
+        self.assertEqual(source["W2"].value, "0012345792")
+        self.assertEqual(source["AG2"].value, 3)
+        self.assertIn("بیمه‌شده اصلی", source["AH2"].value)
+        self.assertEqual(workbook["گزارش خطاها"].max_row, 2)
+        workbook.close()
+
     def test_rejected_claims_export_marks_the_invalid_cells_red(self):
         primary, _ = self._create_claim_people()
         missing_group = self._claims_row(
