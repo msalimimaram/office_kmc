@@ -2081,7 +2081,7 @@ def profile_import(request, profile):
                     )
             elif profile == "claims":
                 notice = (
-                    f"فایل بررسی شد: {batch.valid_rows} قلم هزینه قابل ثبت و "
+                    f"فایل بررسی شد: {batch.valid_rows} قلم هزینه معتبر و "
                     f"{batch.invalid_rows} ردیف نیازمند اصلاح. هنوز اطلاعاتی ثبت نشده است."
                 )
                 messages.success(request, notice) if batch.valid_rows and not batch.invalid_rows else messages.warning(request, notice)
