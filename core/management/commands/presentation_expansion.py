@@ -228,7 +228,7 @@ def _clone_until_minimum(model, *, target=MINIMUM_PER_MODEL, created_counts=None
                 if status in {ClaimObjection.Status.ANSWERED, ClaimObjection.Status.CLOSED}:
                     values["response"] = f"پاسخ نمایشی سناریوی {token:04d}"
             elif label == "imports.importbatch":
-                from imports.models import ImportBatch, InsuredRosterRecord
+                from imports.models import ImportBatch
                 choices = list(ImportBatch.Status.values)
                 values["status"] = choices[(token - 1) % len(choices)]
             elif label == "tasks.internaltask":
@@ -309,7 +309,7 @@ def expand_presentation_dataset(*, record, users, created_counts, reused_counts,
     from documents.models import (
         DocumentAccessEvent, DocumentLink, DocumentRecord, DocumentVersion,
     )
-    from imports.models import ImportBatch
+    from imports.models import ImportBatch, InsuredRosterRecord
     from insurance.models import Contract, ContractRevision, InsuranceLine, Insurer
     from organizations.models import (
         Company, CompanyLeadershipPosition, CompanyLeadershipTitle,
