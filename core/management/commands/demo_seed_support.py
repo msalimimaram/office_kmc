@@ -23,7 +23,7 @@ from openpyxl import Workbook
 
 from accounts.models import (
     OrganizationalPosition, OrganizationalUnit, PositionAssignment,
-    RoleAssignment, User, UserNotification,
+    AppointmentProposal, RoleAssignment, User, UserNotification,
 )
 from announcements.models import Announcement
 from assets.models import (
@@ -37,11 +37,11 @@ from correspondence.models import (
 )
 from delegations.models import DelegationEvent, WorkDelegation
 from documents.models import DocumentAccessEvent, DocumentLink, DocumentRecord, DocumentVersion
-from imports.models import ImportBatch
+from imports.models import ImportBatch, InsuredRosterRecord
 from insurance.models import Contract, ContractRevision, InsuranceLine, Insurer
 from organizations.models import (
     Company, CompanyLeadershipPosition, CompanyLeadershipTitle,
-    Person, PersonChangeRequest, PersonEmployment, PersonRelationship,
+    Person, PersonChangeRequest, PersonDataIssue, PersonEmployment, PersonRelationship,
 )
 from requests_portal.models import ServiceRequest
 from tasks.models import InternalTask, TaskEvent
@@ -1183,6 +1183,7 @@ def seed_extended_fixtures(*, record, users, company_a, company_b, insurer, empl
         "accounts.organizationalunit": OrganizationalUnit.objects.filter(code__startswith="DEMO-").exists(),
         "accounts.organizationalposition": OrganizationalPosition.objects.filter(code__startswith="DEMO-").exists(),
         "accounts.roleassignment": RoleAssignment.objects.count() >= 50,
+        "accounts.appointmentproposal": AppointmentProposal.objects.filter(reason__contains="سناریوی نمایشی انتصاب").count() >= 50,
         "accounts.positionassignment": PositionAssignment.objects.filter(position__code__startswith="DEMO-").exists(),
         "accounts.usernotification": UserNotification.objects.filter(title__startswith="اعلان نمونه").exists(),
         "announcements.announcement": Announcement.objects.filter(title__startswith="DEMO-ANN").exists(),
@@ -1206,6 +1207,7 @@ def seed_extended_fixtures(*, record, users, company_a, company_b, insurer, empl
         "documents.documentlink": DocumentLink.objects.filter(document__title__contains="نمونه").exists(),
         "documents.documentaccessevent": DocumentAccessEvent.objects.filter(document__title__contains="نمونه").exists(),
         "imports.importbatch": ImportBatch.objects.filter(batch_number__startswith="DEMO-IMPORT").exists(),
+        "imports.insuredrosterrecord": InsuredRosterRecord.objects.filter(policy_number="DEMO-PRES-ROSTER-2026").count() >= 50,
         "insurance.insurer": Insurer.objects.filter(name__contains="نمونه").exists(),
         "insurance.contract": Contract.objects.filter(code__startswith="DEMO-").exists(),
         "insurance.contractrevision": ContractRevision.objects.filter(contract__code="DEMO-FIRE-01").exists(),
@@ -1225,6 +1227,7 @@ def seed_extended_fixtures(*, record, users, company_a, company_b, insurer, empl
             dependent_person__is_insured=False,
         ).count() == 2,
         "organizations.personchangerequest": PersonChangeRequest.objects.filter(reason__contains="درخواست آزمایشی اصلاح اطلاعات").exists(),
+        "organizations.persondataissue": PersonDataIssue.objects.filter(source_reference__startswith="DEMO-PRES-").count() >= 50,
         "requests_portal.servicerequest": ServiceRequest.objects.filter(reference__startswith="DEMO-REQ").exists(),
         "tasks.internaltask": InternalTask.objects.filter(title__startswith="وظیفه نمونه").exists(),
         "tasks.taskevent": TaskEvent.objects.filter(note__contains="وظیفه نمونه").exists(),
