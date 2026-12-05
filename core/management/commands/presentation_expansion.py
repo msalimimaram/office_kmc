@@ -594,11 +594,17 @@ def expand_presentation_dataset(*, record, users, created_counts, reused_counts,
         if scenario == 0:
             operation = AppointmentProposal.Operation.ASSIGN
             status = AppointmentProposal.Status.PENDING
-            proposal_fields = {
-                "role": RoleAssignment.Role.SUBSIDIARY_REP,
-                "company": company,
-                "line_code": "*",
-            }
+            assignable_roles = (
+                RoleAssignment.Role.SUBSIDIARY_REP,
+                RoleAssignment.Role.INSURER_REP,
+                RoleAssignment.Role.SYSTEM_ADMIN,
+            )
+            proposed_role = assignable_roles[((index - 1) // 3) % len(assignable_roles)]
+            proposal_fields = {"role": proposed_role}
+            if proposed_role == RoleAssignment.Role.SUBSIDIARY_REP:
+                proposal_fields.update({"company": company, "line_code": "*"})
+            elif proposed_role == RoleAssignment.Role.INSURER_REP:
+                proposal_fields["insurer"] = insurer if index % 2 else insurer_b
             review_fields = {}
         elif scenario == 1:
             operation = AppointmentProposal.Operation.CHANGE
@@ -2365,6 +2371,15 @@ def expand_presentation_dataset(*, record, users, created_counts, reused_counts,
                 for value, _display in field.flatchoices
                 if value not in (None, "")
             }
+            if label == "accounts.appointmentproposal" and field.name == "role":
+                # Appointment proposals intentionally support only these three
+                # grantable operational roles; insured/internal roles are
+                # assigned through their separate controlled appointment paths.
+                expected = {
+                    RoleAssignment.Role.SYSTEM_ADMIN,
+                    RoleAssignment.Role.SUBSIDIARY_REP,
+                    RoleAssignment.Role.INSURER_REP,
+                }
             if not expected:
                 continue
             observed = {
