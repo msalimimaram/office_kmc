@@ -425,13 +425,14 @@ def expand_presentation_dataset(*, record, users, created_counts, reused_counts,
                 "last_name": f"نمایشی {index:02d}",
                 "birth_date": date(1980 + (index % 25), 1 + (index % 12), 1 + (index % 27)),
                 "relationship": Person.Relationship.EMPLOYEE,
+                "gender": ("male", "female", "unknown")[(index - 1) % 3],
                 "employee": None,
                 "mobile": representative.mobile,
                 "iban": f"IR{index + 9000:024d}",
                 "is_insured": True,
                 "is_active": True,
             },
-            verify_fields=("company", "user", "personnel_code", "relationship"),
+            verify_fields=("company", "user", "personnel_code", "relationship", "gender"),
         )
         persons_by_company[company.pk] = person
 
