@@ -228,7 +228,7 @@ def _clone_until_minimum(model, *, target=MINIMUM_PER_MODEL, created_counts=None
                 if status in {ClaimObjection.Status.ANSWERED, ClaimObjection.Status.CLOSED}:
                     values["response"] = f"پاسخ نمایشی سناریوی {token:04d}"
             elif label == "imports.importbatch":
-                from imports.models import ImportBatch
+                from imports.models import ImportBatch, InsuredRosterRecord
                 choices = list(ImportBatch.Status.values)
                 values["status"] = choices[(token - 1) % len(choices)]
             elif label == "tasks.internaltask":
@@ -294,7 +294,7 @@ def _clone_until_minimum(model, *, target=MINIMUM_PER_MODEL, created_counts=None
 @transaction.atomic
 def expand_presentation_dataset(*, record, users, created_counts, reused_counts, company_a, company_b, company_c, company_d, insurer, insurer_b, employee_a, employee_b, service_requests, seeded_claims, today, now):
     from accounts.models import (
-        OrganizationalPosition, OrganizationalUnit, PositionAssignment, RoleAssignment, User, UserNotification,
+        AppointmentProposal, OrganizationalPosition, OrganizationalUnit, PositionAssignment, RoleAssignment, User, UserNotification,
     )
     from announcements.models import Announcement
     from assets.models import (
@@ -313,7 +313,7 @@ def expand_presentation_dataset(*, record, users, created_counts, reused_counts,
     from insurance.models import Contract, ContractRevision, InsuranceLine, Insurer
     from organizations.models import (
         Company, CompanyLeadershipPosition, CompanyLeadershipTitle,
-        Person, PersonChangeRequest, PersonEmployment, PersonRelationship,
+        Person, PersonChangeRequest, PersonDataIssue, PersonEmployment, PersonRelationship,
     )
     from requests_portal.models import ServiceRequest
     from tasks.models import InternalTask, TaskEvent
@@ -566,6 +566,205 @@ def expand_presentation_dataset(*, record, users, created_counts, reused_counts,
             verify_fields=("company", "relationship", "employee"),
         )
         dependents_by_company[company.pk] = dependent
+
+    # Explicit, synthetic coverage for the three append-only governance/import
+    # models introduced after the original presentation fixture manifest.
+    # These examples exercise their real validation paths and never mutate
+    # operational records or grant live roles in a production database.
+    representative_rows = [
+        (company, company_representatives[company.pk], persons_by_company[company.pk])
+        for company in companies
+    ]
+
+    for index, (company, representative, _person) in enumerate(representative_rows, start=1):
+        active_assignment = RoleAssignment.objects.filter(
+            user=representative,
+            role=RoleAssignment.Role.SUBSIDIARY_REP,
+            company=company,
+            line_code="*",
+            is_active=True,
+        ).order_by("pk").first()
+        if active_assignment is None:
+            raise CommandError(
+                f"Missing active demo representative assignment for {company.code}; "
+                "appointment proposal fixtures cannot be generated."
+            )
+
+        scenario = (index - 1) % 3
+        if scenario == 0:
+            operation = AppointmentProposal.Operation.ASSIGN
+            status = AppointmentProposal.Status.PENDING
+            proposal_fields = {
+                "role": RoleAssignment.Role.SUBSIDIARY_REP,
+                "company": company,
+                "line_code": "*",
+            }
+            review_fields = {}
+        elif scenario == 1:
+            operation = AppointmentProposal.Operation.CHANGE
+            status = AppointmentProposal.Status.REJECTED
+            proposal_fields = {
+                "role": RoleAssignment.Role.SUBSIDIARY_REP,
+                "company": company,
+                "line_code": "*",
+                "target_role_assignment": active_assignment,
+            }
+            review_fields = {
+                "reviewed_by": head,
+                "reviewed_at": now,
+                "review_note": "پیشنهاد نمونه برای نمایش نتیجه رد توسط رئیس اداره.",
+            }
+        else:
+            operation = AppointmentProposal.Operation.END
+            status = AppointmentProposal.Status.APPROVED
+            historical_assignment = ensure(
+                RoleAssignment,
+                {
+                    "user": representative,
+                    "role": RoleAssignment.Role.SUBSIDIARY_REP,
+                    "company": company,
+                    "line_code": "*",
+                    "is_active": False,
+                    "valid_from": start_date,
+                },
+                {
+                    "valid_until": today - timedelta(days=1),
+                    "reason": "انتصاب تاریخی نمایشی؛ خاتمه‌یافته پیش از تاریخ جاری.",
+                    "granted_by": admin,
+                    "approved_by": head,
+                },
+                verify_fields=("valid_until", "reason"),
+            )
+            proposal_fields = {
+                "target_role_assignment": historical_assignment,
+                "applied_role_assignment": historical_assignment,
+            }
+            review_fields = {
+                "reviewed_by": head,
+                "reviewed_at": now,
+            }
+
+        ensure(
+            AppointmentProposal,
+            {
+                "user": representative,
+                "operation": operation,
+                "status": status,
+            },
+            {
+                **proposal_fields,
+                "valid_from": today + timedelta(days=30),
+                "reason": f"سناریوی نمایشی انتصاب شماره {index:04d}؛ بدون تغییر دسترسی عملیاتی.",
+                "requested_by": admin,
+                **review_fields,
+            },
+            verify_fields=(),
+        )
+
+    roster_batch = ensure(
+        ImportBatch,
+        {"batch_number": "DEMO-PRES-INSURED-ROSTER"},
+        {
+            "source_type": "insured_roster",
+            "file": _sample_xlsx("demo-insured-roster.xlsx", "insured_roster", 1),
+            "uploaded_by": admin,
+            "status": ImportBatch.Status.PROCESSED,
+            "total_rows": len(representative_rows),
+            "valid_rows": len(representative_rows),
+            "invalid_rows": 0,
+            "result_report": "فهرست بیمه‌شدگان ساختگی برای آزمون پوشش داده نمایشی.",
+            "reviewed_by": admin,
+            "reviewed_at": now,
+            "review_note": "داده ساختگی؛ صرفاً برای محیط نمایشی.",
+        },
+        verify_fields=("source_type", "status", "total_rows", "valid_rows"),
+    )
+    for index, (company, _representative, person) in enumerate(representative_rows, start=1):
+        ensure(
+            InsuredRosterRecord,
+            {"person": person, "version": 1},
+            {
+                "company": company,
+                "batch": roster_batch,
+                "source_row": index,
+                "member_code": f"PRES-{index:04d}",
+                "primary_member_code": f"PRES-{index:04d}",
+                "policy_number": "DEMO-PRES-ROSTER-2026",
+                "coverage_start": start_date,
+                "coverage_end": end_date,
+                "premium_amount": Decimal("1000000.00"),
+                "source_data": {"fixture": "DEMO-PRESENTATION", "row": index},
+                "person_before": {},
+                "person_after": {
+                    "national_id": person.national_id,
+                    "first_name": person.first_name,
+                    "last_name": person.last_name,
+                    "company": company.name,
+                },
+                "changes": {},
+                "approved_fields": [],
+                "rejected_fields": [],
+                "imported_by": admin,
+                "approved_by": admin,
+            },
+            verify_fields=("company", "batch", "source_row", "policy_number"),
+        )
+
+    primary_people = [person for _company, _rep, person in representative_rows]
+    dependent_people = [dependents_by_company[company.pk] for company in companies]
+    for index, person in enumerate(primary_people[:10], start=1):
+        ensure(
+            PersonDataIssue,
+            {"person": person, "field_name": PersonDataIssue.Field.BIRTH_DATE},
+            {
+                "status": PersonDataIssue.Status.RESOLVED,
+                "previous_value": "",
+                "resolved_value": person.birth_date.isoformat(),
+                "resolved_by": admin,
+                "resolved_at": now,
+                "source_reference": f"DEMO-PRES-BIRTHDATE-{index:04d}",
+            },
+            verify_fields=("status", "resolved_value"),
+        )
+    for index, person in enumerate(primary_people[10:20], start=1):
+        ensure(
+            PersonDataIssue,
+            {"person": person, "field_name": PersonDataIssue.Field.MOBILE},
+            {
+                "status": PersonDataIssue.Status.RESOLVED,
+                "previous_value": "",
+                "resolved_value": person.mobile,
+                "resolved_by": admin,
+                "resolved_at": now,
+                "source_reference": f"DEMO-PRES-MOBILE-{index:04d}",
+            },
+            verify_fields=("status", "resolved_value"),
+        )
+    for index, person in enumerate(dependent_people[:15], start=1):
+        ensure(
+            PersonDataIssue,
+            {"person": person, "field_name": PersonDataIssue.Field.IBAN},
+            {
+                "status": PersonDataIssue.Status.OPEN,
+                "previous_value": "",
+                "source_reference": f"DEMO-PRES-IBAN-OPEN-{index:04d}",
+            },
+            verify_fields=("status", "source_reference"),
+        )
+    for index, person in enumerate(dependent_people[15:30], start=1):
+        ensure(
+            PersonDataIssue,
+            {"person": person, "field_name": PersonDataIssue.Field.IBAN},
+            {
+                "status": PersonDataIssue.Status.ASSIGNED,
+                "assigned_to": company_representatives[person.company_id],
+                "assigned_by": admin,
+                "assigned_at": now,
+                "previous_value": "",
+                "source_reference": f"DEMO-PRES-IBAN-ASSIGNED-{index:04d}",
+            },
+            verify_fields=("status", "assigned_to", "assigned_by"),
+        )
 
     # Historical employment examples include transfers, retirement and
     # termination without changing the current active employment pointer.
