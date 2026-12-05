@@ -525,6 +525,7 @@ class ServiceRequestTests(TestCase):
             valid_from=today,
             reason="استثنای نمایندگی هم‌زمان شرکت دوم با تأیید مدیر سامانه",
             approved_by=admin,
+            exception_approved_by=admin,
         )
         definition = WorkflowDefinition.objects.create(
             code=ServiceRequest.Kind.OTHER,
