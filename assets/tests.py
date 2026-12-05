@@ -164,7 +164,7 @@ class AssetOperationalWorkflowTests(TestCase):
             insurer=self.insurer,
             line="third_party",
             start_date=date(2026, 1, 1),
-            end_date=date(2027, 1, 1),
+            end_date=date(2028, 12, 29),
         )
         self.contract.companies.add(self.company)
         self.asset = InsuredAsset.objects.create(
