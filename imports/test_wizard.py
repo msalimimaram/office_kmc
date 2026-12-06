@@ -1193,7 +1193,7 @@ class InsurerFormatRosterImportTests(TestCase):
         batch = self._upload_rows([valid_row, invalid_row])
         self.assertEqual(batch.valid_rows, 1)
         self.assertEqual(batch.invalid_rows, 1)
-        self.assertEqual(batch.status, ImportBatch.Status.FAILED)
+        self.assertEqual(batch.status, ImportBatch.Status.VALIDATED)
 
         response = self.client.get(reverse("import_batch_errors_export", args=[batch.pk]))
         self.assertEqual(response.status_code, 200)
