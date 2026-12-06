@@ -816,6 +816,13 @@ class InsurerFormatRosterImportTests(TestCase):
         self.assertIn("گزارش خطاها", rejected_workbook.sheetnames)
         rejected_workbook.close()
 
+        history_response = self.client.get(
+            reverse("profile_import", args=["insured_roster"])
+        )
+        self.assertEqual(history_response.status_code, 200)
+        self.assertContains(history_response, batch.batch_number)
+        self.assertContains(history_response, "دانلود ردیف‌های ثبت‌نشده این عملیات")
+
     def test_insurer_roster_does_not_stop_after_two_thousand_rows(self):
         invalid_row = [None] * 32
         invalid_row[3] = "نام شرکت بدون کد بیمه‌گذار"
