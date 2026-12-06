@@ -743,7 +743,7 @@ class InsurerFormatRosterImportTests(TestCase):
 
 
 
-    def test_fixed_roster_upload_has_no_mapping_or_sample_preview_and_result_is_one_time(self):
+    def test_fixed_roster_upload_result_is_one_time_but_pending_batch_remains_retrievable(self):
         response = self.client.get(reverse("profile_import", args=["insured_roster"]))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(set(response.context["form"].fields), {"file"})
@@ -768,7 +768,8 @@ class InsurerFormatRosterImportTests(TestCase):
 
         refreshed = self.client.get(reverse("profile_import", args=["insured_roster"]))
         self.assertEqual(refreshed.status_code, 200)
-        self.assertNotContains(refreshed, batch.batch_number)
+        self.assertContains(refreshed, batch.batch_number)
+        self.assertContains(refreshed, "تأیید و ثبت این فایل")
         self.assertNotContains(refreshed, "دانلود اکسل ردیف‌های خطادار")
 
     def test_valid_rows_are_imported_and_rejected_rows_remain_downloadable(self):
@@ -790,6 +791,14 @@ class InsurerFormatRosterImportTests(TestCase):
         self.assertEqual(len(batch.preview_data), 1)
         self.assertEqual(len(batch.error_rows), 1)
         self.assertFalse(Person.objects.filter(national_id="0012345678").exists())
+
+        # After the one-time result view is consumed, the uploader must still
+        # be able to retrieve the pending batch and its rejected-row workbook.
+        pending_response = self.client.get(reverse("profile_import", args=["insured_roster"]))
+        self.assertEqual(pending_response.status_code, 200)
+        self.assertContains(pending_response, batch.batch_number)
+        self.assertContains(pending_response, "دانلود اکسل ردیف‌های خطادار")
+        self.assertContains(pending_response, "تأیید و ثبت این فایل")
 
         self._confirm(batch)
         primary_person = Person.objects.get(national_id="0012345678")
