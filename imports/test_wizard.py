@@ -771,7 +771,7 @@ class InsurerFormatRosterImportTests(TestCase):
         self.assertNotContains(refreshed, batch.batch_number)
         self.assertNotContains(refreshed, "دانلود اکسل ردیف‌های خطادار")
 
-    def test_any_invalid_row_blocks_the_entire_insured_roster_batch(self):
+    def test_valid_rows_are_imported_and_rejected_rows_remain_downloadable(self):
         primary = self._row()
         invalid_dependent = self._row(
             member_code="10002",
@@ -786,8 +786,35 @@ class InsurerFormatRosterImportTests(TestCase):
         batch = self._upload_rows([primary, invalid_dependent])
         self.assertEqual(batch.valid_rows, 1)
         self.assertEqual(batch.invalid_rows, 1)
-        self.assertEqual(batch.status, ImportBatch.Status.FAILED)
+        self.assertEqual(batch.status, ImportBatch.Status.VALIDATED)
+        self.assertEqual(len(batch.preview_data), 1)
+        self.assertEqual(len(batch.error_rows), 1)
         self.assertFalse(Person.objects.filter(national_id="0012345678").exists())
+
+        self._confirm(batch)
+        primary_person = Person.objects.get(national_id="0012345678")
+        self.assertEqual(primary_person.first_name, "علی")
+        self.assertFalse(Person.objects.filter(national_id="0012345679").exists())
+
+        batch.refresh_from_db()
+        self.assertEqual(batch.status, ImportBatch.Status.PROCESSED)
+        self.assertEqual(batch.preview_data, [])
+        self.assertEqual(batch.valid_rows, 1)
+        self.assertEqual(batch.invalid_rows, 1)
+        self.assertEqual(len(batch.error_rows), 1)
+        self.assertIn("بیمه‌شده اصلی", batch.result_report)
+
+        response = self.client.get(
+            reverse("import_batch_errors_export", args=[batch.pk])
+        )
+        self.assertEqual(response.status_code, 200)
+        rejected_workbook = load_workbook(BytesIO(response.content), data_only=True)
+        rejected_sheet = rejected_workbook.active
+        self.assertEqual(rejected_sheet.max_row, 2)
+        self.assertEqual(rejected_sheet.cell(2, 23).value, "0012345679")
+        self.assertEqual(rejected_sheet.cell(2, 33).value, 3)
+        self.assertIn("گزارش خطاها", rejected_workbook.sheetnames)
+        rejected_workbook.close()
 
     def test_insurer_roster_does_not_stop_after_two_thousand_rows(self):
         invalid_row = [None] * 32
