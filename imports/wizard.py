@@ -2077,7 +2077,7 @@ def profile_import(request, profile):
                 uploaded_by=request.user,
                 status=(
                     ImportBatch.Status.VALIDATED
-                    if valid_rows and (profile != "insured_roster" or not errors)
+                    if valid_rows
                     else ImportBatch.Status.FAILED
                 ),
                 total_rows=len(valid_rows) + len(errors),
@@ -2102,7 +2102,9 @@ def profile_import(request, profile):
                 else:
                     messages.warning(
                         request,
-                        f"{batch.invalid_rows} ردیف خطادار است. فایل اکسل خطاها را دریافت کنید، اصلاح کنید و دوباره بارگذاری کنید؛ تا رفع همه خطاها هیچ ردیفی ثبت نمی‌شود.",
+                        f"{batch.valid_rows} ردیف معتبر و {batch.invalid_rows} ردیف خطادار است. "
+                        "ردیف‌های معتبر پس از تأیید مدیر سامانه ثبت می‌شوند؛ ردیف‌های خطادار وارد نمی‌شوند. "
+                        "برای اصلاح آن‌ها، فایل اکسل خطاها را دریافت کنید.",
                     )
             elif profile == "claims":
                 notice = (
@@ -2161,9 +2163,7 @@ def profile_import(request, profile):
     ).exclude(uploaded_by=request.user).select_related("uploaded_by").order_by("-created_at")[:100]
     pending_batches = []
     for item in candidate_batches:
-        item.can_confirm = _can_review_batch(request.user, item) and (
-            profile != "insured_roster" or item.invalid_rows == 0
-        )
+        item.can_confirm = _can_review_batch(request.user, item)
         if item.can_confirm:
             pending_batches.append(item)
         if len(pending_batches) >= 30:
@@ -2182,7 +2182,6 @@ def profile_import(request, profile):
     confirm_available = bool(
         batch and batch.status == ImportBatch.Status.VALIDATED
         and batch.valid_rows and _can_review_batch(request.user, batch)
-        and (profile != "insured_roster" or batch.invalid_rows == 0)
         and (batch.uploaded_by_id != request.user.pk or profile == "insured_roster")
     )
     return render(request, "imports/profile_import.html", {
@@ -2361,8 +2360,9 @@ def _process_insured_roster_batch(batch, reviewer, post_data):
     if not has_role(batch.uploaded_by, RoleAssignment.Role.SYSTEM_ADMIN):
         raise PermissionDenied("انتصاب مدیر سامانه بارگذار در زمان تأیید معتبر نیست.")
     today = timezone.localdate()
-    if batch.invalid_rows:
-        raise ValidationError("فهرست بیمه‌شدگان دارای ردیف نامعتبر است؛ برای جلوگیری از ورود ناقص خانواده‌ها، کل فایل باید اصلاح و دوباره بارگذاری شود.")
+    # Rejected source rows remain in batch.error_rows and are never included
+    # in preview_data. Valid rows are processed together in the surrounding
+    # transaction; a persistence failure still rolls back every valid row.
     rows = batch.preview_data
     if not isinstance(rows, list) or not rows:
         raise ValidationError("فهرست ردیف‌های آماده ثبت خالی یا نامعتبر است.")
@@ -3086,12 +3086,18 @@ def profile_import_confirm(request, batch_id):
             batch.reviewed_at = timezone.now()
             batch.review_note = request.POST.get("review_note", "").strip()[:4000]
             batch.preview_data = []
-            batch.error_rows = []
-            batch.result_report = ""
-            batch.save(update_fields=[
+            update_fields = [
                 "status", "reviewed_by", "reviewed_at", "review_note",
-                "preview_data", "error_rows", "result_report",
-            ])
+                "preview_data",
+            ]
+            # Keep rejected-row evidence available after successful partial
+            # roster processing so the administrator can download and correct
+            # only the rows that were not imported.
+            if profile != "insured_roster":
+                batch.error_rows = []
+                batch.result_report = ""
+                update_fields.extend(["error_rows", "result_report"])
+            batch.save(update_fields=update_fields)
             record_event(
                 actor=request.user,
                 action="excel_import_batch_confirmed",
