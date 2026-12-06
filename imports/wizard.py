@@ -2094,7 +2094,14 @@ def profile_import(request, profile):
             )
             request.session[f"import_result_batch_{profile}"] = batch.pk
             if profile == "insured_roster":
-                if batch.status == ImportBatch.Status.VALIDATED:
+                if batch.status == ImportBatch.Status.VALIDATED and batch.invalid_rows:
+                    messages.warning(
+                        request,
+                        f"{batch.valid_rows} ردیف معتبر و {batch.invalid_rows} ردیف خطادار است. "
+                        "ردیف‌های معتبر پس از تأیید مدیر سامانه ثبت می‌شوند؛ ردیف‌های خطادار وارد نمی‌شوند. "
+                        "برای اصلاح آن‌ها، فایل اکسل خطاها را دریافت کنید.",
+                    )
+                elif batch.status == ImportBatch.Status.VALIDATED:
                     messages.success(
                         request,
                         f"فایل بررسی شد: {batch.valid_rows} ردیف معتبر. هنوز هیچ اطلاعاتی ثبت نشده است؛ برای ثبت، دکمه «ثبت نهایی» را بزنید.",
@@ -2102,9 +2109,8 @@ def profile_import(request, profile):
                 else:
                     messages.warning(
                         request,
-                        f"{batch.valid_rows} ردیف معتبر و {batch.invalid_rows} ردیف خطادار است. "
-                        "ردیف‌های معتبر پس از تأیید مدیر سامانه ثبت می‌شوند؛ ردیف‌های خطادار وارد نمی‌شوند. "
-                        "برای اصلاح آن‌ها، فایل اکسل خطاها را دریافت کنید.",
+                        f"{batch.invalid_rows} ردیف خطادار است و هیچ ردیف معتبری برای ثبت وجود ندارد. "
+                        "فایل اکسل خطاها را دریافت و اصلاح کنید.",
                     )
             elif profile == "claims":
                 notice = (
