@@ -144,6 +144,22 @@
 </section>
 {% endif %}
 
+{% if insured_roster and processed_roster_batches %}
+<section class="panel">
+  <h2>عملیات ثبت‌شده فهرست بیمه‌شدگان</h2>
+  {% for item in processed_roster_batches %}
+    <article class="response-box">
+      <strong>{{ item.batch_number }}</strong>
+      <p>ثبت‌شده: {{ item.valid_rows }} ردیف · خطادار و ثبت‌نشده: {{ item.invalid_rows }} ردیف</p>
+      {% if item.invalid_rows and item.error_rows %}
+        <a class="btn secondary" href="{% url 'import_batch_errors_export' item.pk %}">دانلود ردیف‌های ثبت‌نشده این عملیات</a>
+      {% endif %}
+      <a class="btn secondary" href="{% url 'insured_roster_export' %}?batch_id={{ item.pk }}">دانلود فهرست ثبت‌شده این عملیات</a>
+    </article>
+  {% endfor %}
+</section>
+{% endif %}
+
 {% if pending_batches %}
 <section class="panel">
   <h2>درخواست‌های ورود اطلاعات در انتظار تأیید شما</h2>
