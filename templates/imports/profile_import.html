@@ -162,11 +162,14 @@
 
 {% if pending_batches %}
 <section class="panel">
-  <h2>درخواست‌های ورود اطلاعات در انتظار تأیید شما</h2>
+  <h2>فایل‌های اعتبارسنجی‌شده در انتظار ثبت نهایی شما</h2>
   {% for item in pending_batches %}
     <article class="response-box">
       <strong>{{ item.batch_number }}</strong>
-      <p>بارگذار: {{ item.uploaded_by.get_full_name|default:item.uploaded_by.username }} · ردیف قابل ثبت: {{ item.valid_rows }}</p>
+      <p>بارگذار: {{ item.uploaded_by.get_full_name|default:item.uploaded_by.username }} · ردیف قابل ثبت: {{ item.valid_rows }} · ردیف خطادار: {{ item.invalid_rows }}</p>
+      {% if item.invalid_rows and item.error_rows %}
+        <a class="btn secondary" href="{% url 'import_batch_errors_export' item.pk %}">دانلود اکسل ردیف‌های خطادار</a>
+      {% endif %}
       {% if item.can_confirm and item.valid_rows %}
         <form method="post" action="{% url 'profile_import_confirm' item.pk %}">
           {% csrf_token %}
