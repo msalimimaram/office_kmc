@@ -2166,7 +2166,15 @@ def profile_import(request, profile):
     candidate_batches = ImportBatch.objects.filter(
         status=ImportBatch.Status.VALIDATED,
         source_type=profile,
-    ).exclude(uploaded_by=request.user).select_related("uploaded_by").order_by("-created_at")[:100]
+    ).select_related("uploaded_by")
+    # Insured-roster imports are intentionally approved by a System Admin.
+    # Since that administrator is commonly also the uploader, keep their
+    # validated batches discoverable after the one-time upload result expires.
+    if profile != "insured_roster":
+        candidate_batches = candidate_batches.exclude(uploaded_by=request.user)
+    if batch:
+        candidate_batches = candidate_batches.exclude(pk=batch.pk)
+    candidate_batches = candidate_batches.order_by("-created_at")[:100]
     pending_batches = []
     for item in candidate_batches:
         item.can_confirm = _can_review_batch(request.user, item)
