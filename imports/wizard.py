@@ -1924,62 +1924,107 @@ def import_batch_errors_export(request, batch_id):
     if not error_rows:
         raise PermissionDenied("برای این عملیات ردیف خطاداری ثبت نشده است.")
 
-    batch.file.open("rb")
-    try:
-        workbook = load_workbook(BytesIO(batch.file.read()))
-    finally:
-        batch.file.close()
-    sheet = workbook.active
-    header_row = int(batch.column_mapping.get("_header_row") or 1)
-    original_max_column = max(sheet.max_column, 1)
     valid_error_rows = {}
     for item in error_rows:
         try:
             row_number = int(item.get("row_number") or 0)
         except (TypeError, ValueError):
             continue
-        if header_row < row_number <= sheet.max_row:
+        if row_number > 0:
             valid_error_rows[row_number] = item
     if not valid_error_rows:
-        workbook.close()
         raise PermissionDenied("شماره ردیف قابل استخراج برای خطاها وجود ندارد؛ فایل اصلی بدون تغییر باقی ماند.")
 
-    # The downloadable workbook must contain ONLY rejected rows, not the
-    # successful rows from the original upload. Keep the original header and
-    # preserve each source row number in a dedicated column.
-    rejected_source_rows = set(valid_error_rows)
-    for row_number in range(sheet.max_row, header_row, -1):
-        if row_number not in rejected_source_rows:
-            sheet.delete_rows(row_number, 1)
+    # Read the source workbook in streaming mode. The former implementation
+    # loaded the whole workbook and called delete_rows once per successful
+    # row; for a 46k-row roster that caused quadratic work and stalled downloads.
+    batch.file.open("rb")
+    try:
+        source_workbook = load_workbook(
+            BytesIO(batch.file.read()), read_only=True, data_only=False
+        )
+    finally:
+        batch.file.close()
+
+    output_workbook = Workbook()
+    sheet = output_workbook.active
+    source_sheet = source_workbook.active
+    sheet.title = (source_sheet.title or "ردیف‌های خطادار")[:31]
+    header_row = int(batch.column_mapping.get("_header_row") or 1)
+    original_max_column = max(source_sheet.max_column or 1, 1)
 
     red_fill = PatternFill("solid", fgColor="F4CCCC")
     red_font = Font(color="9C0006", bold=True)
     original_row_column = original_max_column + 1
     error_text_column = original_max_column + 2
-    sheet.cell(header_row, original_row_column, "شماره ردیف اصلی فایل")
-    sheet.cell(header_row, error_text_column, "شرح خطا")
-    error_sheet = workbook.create_sheet("گزارش خطاها")
+    included_error_rows = set()
+
+    try:
+        for source_row, values in enumerate(
+            source_sheet.iter_rows(min_row=1, values_only=True), start=1
+        ):
+            if source_row < header_row:
+                row_values = list(values[:original_max_column])
+                row_values.extend([None] * (original_max_column - len(row_values)))
+                sheet.append(row_values)
+                continue
+
+            if source_row == header_row:
+                row_values = list(values[:original_max_column])
+                row_values.extend([None] * (original_max_column - len(row_values)))
+                row_values.extend(["شماره ردیف اصلی فایل", "شرح خطا"])
+                sheet.append(row_values)
+                continue
+
+            item = valid_error_rows.get(source_row)
+            if item is None:
+                continue
+
+            row_values = list(values[:original_max_column])
+            row_values.extend([None] * (original_max_column - len(row_values)))
+            row_values.extend([source_row, item.get("message", "")])
+            sheet.append(row_values)
+            target_row = sheet.max_row
+            included_error_rows.add(source_row)
+
+            columns = [
+                int(value) for value in item.get("columns", [])
+                if str(value).isdigit()
+            ]
+            if not columns:
+                columns = list(range(1, original_max_column + 1))
+            for column_number in columns:
+                if 1 <= column_number <= original_max_column:
+                    cell = sheet.cell(row=target_row, column=column_number)
+                    cell.fill = red_fill
+                    cell.font = red_font
+
+        if not included_error_rows:
+            raise PermissionDenied(
+                "شماره ردیف قابل استخراج برای خطاها در فایل اصلی پیدا نشد؛ فایل اصلی بدون تغییر باقی ماند."
+            )
+    finally:
+        source_workbook.close()
+
+    error_sheet = output_workbook.create_sheet("گزارش خطاها")
     error_sheet.append(["شماره ردیف فایل", "شرح خطا", "ستون‌های نیازمند اصلاح"])
     for cell in error_sheet[1]:
         cell.font = Font(bold=True, color="FFFFFF")
         cell.fill = PatternFill("solid", fgColor="243B53")
-
-    for target_row, (source_row, item) in enumerate(sorted(valid_error_rows.items()), start=header_row + 1):
-        columns = [int(value) for value in item.get("columns", []) if str(value).isdigit()]
+    for source_row in sorted(included_error_rows):
+        item = valid_error_rows[source_row]
+        columns = [
+            int(value) for value in item.get("columns", [])
+            if str(value).isdigit()
+        ]
         if not columns:
             columns = list(range(1, original_max_column + 1))
-        for column_number in columns:
-            if 1 <= column_number <= original_max_column:
-                cell = sheet.cell(row=target_row, column=column_number)
-                cell.fill = red_fill
-                cell.font = red_font
-        sheet.cell(target_row, original_row_column, source_row)
-        sheet.cell(target_row, error_text_column, item.get("message", ""))
         error_sheet.append([
             source_row,
             item.get("message", ""),
             ", ".join(get_column_letter(value) for value in columns),
         ])
+
     sheet.freeze_panes = f"A{header_row + 1}"
     sheet.auto_filter.ref = sheet.dimensions
     error_sheet.freeze_panes = "A2"
@@ -1991,8 +2036,8 @@ def import_batch_errors_export(request, batch_id):
         row[1].alignment = Alignment(wrap_text=True, vertical="top")
 
     buffer = BytesIO()
-    workbook.save(buffer)
-    workbook.close()
+    output_workbook.save(buffer)
+    output_workbook.close()
     response = HttpResponse(
         buffer.getvalue(),
         content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
