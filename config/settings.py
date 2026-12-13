@@ -79,7 +79,21 @@ if DATABASE_URL.startswith(("postgres://", "postgresql://")):
         }
     }
 elif not DATABASE_URL and DEBUG:
-    DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}}
+    try:
+        SQLITE_TIMEOUT = float(os.getenv("SQLITE_TIMEOUT", "180"))
+    except ValueError as exc:
+        raise RuntimeError("SQLITE_TIMEOUT must be a positive number of seconds") from exc
+    if SQLITE_TIMEOUT <= 0:
+        raise RuntimeError("SQLITE_TIMEOUT must be a positive number of seconds")
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / "db.sqlite3",
+            # Large roster confirmations are intentionally atomic and can
+            # hold SQLite's single-writer lock for longer than its 5s default.
+            "OPTIONS": {"timeout": SQLITE_TIMEOUT},
+        }
+    }
 elif not DATABASE_URL:
     raise RuntimeError("DATABASE_URL must point to PostgreSQL when DJANGO_DEBUG=False")
 else:
