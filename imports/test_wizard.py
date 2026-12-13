@@ -772,6 +772,54 @@ class InsurerFormatRosterImportTests(TestCase):
         self.assertContains(refreshed, "تأیید و ثبت این فایل")
         self.assertNotContains(refreshed, "دانلود اکسل ردیف‌های خطادار")
 
+    def test_error_export_streams_large_roster_and_keeps_only_rejected_rows(self):
+        workbook = Workbook()
+        source_sheet = workbook.active
+        source_sheet.title = "Sheet1"
+        source_sheet.append(self._headers())
+        source_row_count = 12_000
+        for index in range(1, source_row_count + 1):
+            row = [None] * 32
+            row[0] = index
+            source_sheet.append(row)
+        buffer = BytesIO()
+        workbook.save(buffer)
+        workbook.close()
+
+        batch = ImportBatch.objects.create(
+            batch_number="IMP-LARGE-ERROR-EXPORT",
+            source_type="insured_roster",
+            file=SimpleUploadedFile(
+                "large-insurer-roster.xlsx",
+                buffer.getvalue(),
+                content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ),
+            uploaded_by=self.admin,
+            status=ImportBatch.Status.VALIDATED,
+            total_rows=source_row_count,
+            valid_rows=source_row_count - 2,
+            invalid_rows=2,
+            error_rows=[
+                {"row_number": 3001, "columns": [23], "message": "خطای نمونه اول"},
+                {"row_number": 12001, "columns": [24, 28], "message": "خطای نمونه دوم"},
+            ],
+            column_mapping={"layout": "insurer_roster_A_AF", "_header_row": 1},
+        )
+
+        response = self.client.get(
+            reverse("import_batch_errors_export", args=[batch.pk])
+        )
+        self.assertEqual(response.status_code, 200)
+        rejected = load_workbook(BytesIO(response.content), read_only=True, data_only=True)
+        source = rejected.active
+        self.assertEqual(source.max_row, 3)
+        self.assertEqual(source.max_column, 34)
+        self.assertEqual(source.cell(2, 33).value, 3001)
+        self.assertEqual(source.cell(3, 33).value, 12001)
+        self.assertEqual(source.cell(2, 34).value, "خطای نمونه اول")
+        self.assertEqual(rejected["گزارش خطاها"].max_row, 3)
+        rejected.close()
+
     def test_valid_rows_are_imported_and_rejected_rows_remain_downloadable(self):
         primary = self._row()
         invalid_dependent = self._row(
