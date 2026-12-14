@@ -168,11 +168,14 @@
 
 {% if pending_batches %}
 <section class="panel">
-  <h2>فایل‌های اعتبارسنجی‌شده در انتظار ثبت نهایی شما</h2>
+  <h2>بارگذاری‌ها و عملیات در انتظار یا در حال ثبت</h2>
   {% for item in pending_batches %}
     <article class="response-box">
       <strong>{{ item.batch_number }}</strong>
       <p>بارگذار: {{ item.uploaded_by.get_full_name|default:item.uploaded_by.username }} · ردیف قابل ثبت: {{ item.valid_rows }} · ردیف خطادار: {{ item.invalid_rows }}</p>
+      {% if item.status == "processing" %}
+        <p class="notice info">ثبت مرحله‌ای در جریان است. مرحله فعلی: {{ item.processing_phase }} · ردیف‌های بررسی‌شده: {{ item.processing_completed_rows }} از {{ item.total_rows }}</p>
+      {% endif %}
       {% if item.invalid_rows and item.error_rows %}
         <a class="btn secondary" href="{% url 'import_batch_errors_export' item.pk %}">دانلود اکسل ردیف‌های خطادار</a>
       {% endif %}
@@ -182,8 +185,13 @@
           <button class="btn danger" type="submit">حذف فایل</button>
         </form>
       {% endif %}
-      {% if item.can_confirm and item.valid_rows %}
-        <form method="post" action="{% url 'profile_import_confirm' item.pk %}">
+      {% if item.can_continue %}
+        <form id="continue-batch-{{ item.pk }}" method="post" action="{% url 'profile_import_confirm' item.pk %}">
+          {% csrf_token %}
+          <button class="btn primary" type="submit">ادامه ثبت این فهرست</button>
+        </form>
+      {% elif item.can_confirm and item.valid_rows %}
+        <form id="continue-batch-{{ item.pk }}" method="post" action="{% url 'profile_import_confirm' item.pk %}">
           {% csrf_token %}
           <label>یادداشت بررسی (اختیاری)</label>
           <textarea name="review_note" rows="2"></textarea>
@@ -196,5 +204,15 @@
 {% endif %}
 {% if insured_roster %}
   <p class="muted">فایل‌های تأییدنشده و ناموفق را می‌توان حذف کرد. عملیات ثبت نهایی‌شده و سوابق نسخه‌دار اشخاص برای حفظ تاریخچه و قابلیت حسابرسی قابل حذف نیستند.</p>
+{% endif %}
+{% if auto_continue_batch_id %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const form = document.getElementById("continue-batch-{{ auto_continue_batch_id }}");
+  if (form) {
+    window.setTimeout(function () { form.submit(); }, 500);
+  }
+});
+</script>
 {% endif %}
 {% endblock %}
