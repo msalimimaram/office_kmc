@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}کاتالوگ گردش‌کارها{% endblock %}
+{% block content %}
+<section class="hero workflow-catalog-hero">
+  <div><p class="eyebrow">حاکمیت فرآیندها</p><h1>کاتالوگ آمادگی گردش‌کارها</h1><p>وضعیت تعریف، انتشار و تأیید SLA برای همه فرآیندهای عملیاتی سامانه.</p></div>
+  <div class="hero-badge">کنترل پیش از بهره‌برداری</div>
+</section>
+<section class="management-kpi-grid workflow-catalog-kpis">
+  <article class="management-kpi"><span>گردش‌کارهای منتشرشده</span><strong>{{ active_count }}</strong><small>فعال و قابل استفاده در ثبت درخواست</small></article>
+  <article class="management-kpi"><span>پیش‌نویس‌های در انتظار</span><strong>{{ draft_count }}</strong><small>نیازمند تکمیل یا تأیید</small></article>
+  <article class="management-kpi"><span>فرآیندهای بدون تعریف</span><strong>{{ missing_count }}</strong><small>هنوز پیش‌نویسی ندارند</small></article>
+</section>
+<section class="panel workflow-catalog-panel">
+  <div class="section-heading"><div><p class="eyebrow">وضعیت فرآیند به فرآیند</p><h2>فهرست گردش‌کارها</h2></div><span class="status">{{ rows|length }} فرآیند</span></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>فرآیند</th><th>وضعیت</th><th>نسخه</th><th>مراحل</th><th>مسیرها</th><th>SLA تأییدنشده</th><th>اقدام بعدی</th></tr></thead>
+      <tbody>
+      {% for row in rows %}
+        <tr>
+          <td><strong>{{ row.title }}</strong><small>{{ row.code }}</small></td>
+          <td>{% if row.state == "active" %}<span class="status status-success">منتشرشده</span>{% elif row.state == "draft" %}<span class="status status-pending">پیش‌نویس</span>{% else %}<span class="status status-danger">تعریف‌نشده</span>{% endif %}</td>
+          <td>{% if row.definition %}v{{ row.definition.version }}{% else %}—{% endif %}</td>
+          <td>{{ row.step_count }}</td>
+          <td>{{ row.transition_count }}</td>
+          <td>{% if row.unconfirmed_sla %}<strong class="text-danger">{{ row.unconfirmed_sla }}</strong>{% else %}—{% endif %}</td>
+          <td>
+            {% if row.state == "draft" and is_department_head %}
+              <a href="{% url 'workflow_governance' %}">بررسی و تأیید ←</a>
+            {% elif row.state == "draft" and is_system_admin %}
+              <a href="{% url 'admin:workflow_workflowdefinition_change' row.draft.pk %}">تکمیل پیش‌نویس ←</a>
+            {% elif row.state == "missing" and is_system_admin %}
+              <a href="{% url 'admin:workflow_workflowdefinition_add' %}">ایجاد پیش‌نویس ←</a>
+            {% elif row.state == "active" %}
+              <span class="muted">آماده استفاده</span>
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">پیش‌نویس‌ها تا زمان تأیید رئیس اداره بیمه منتشر نمی‌شوند. مهلت‌های پیشنهادی صرفاً مقدار اولیه‌اند و باید توسط رئیس اداره تعیین و تأیید شوند. نسخه منتشرشده و پرونده‌های جاری آن تغییرناپذیر باقی می‌مانند.</p>
+  {% if is_system_admin %}
+  <div class="quick-grid">
+    <a class="quick-card" href="{% url 'admin:workflow_workflowdefinition_changelist' %}"><span class="quick-icon">⚙</span><strong>مدیریت پیش‌نویس‌ها</strong><p>تعریف و تکمیل مراحل و مسیرهای فرآیند</p><span class="arrow">←</span></a>
+    <a class="quick-card" href="{% url 'admin:workflow_workflowdefinition_add' %}"><span class="quick-icon">＋</span><strong>تعریف گردش‌کار جدید</strong><p>ایجاد نسخه پیشنهادی جدید برای فرآیند</p><span class="arrow">←</span></a>
+  </div>
+  {% endif %}
+  {% if is_department_head %}
+  <p><a href="{% url 'workflow_governance' %}">رفتن به میز تأیید و انتشار گردش‌کارها ←</a></p>
+  {% endif %}
+</section>
+{% endblock %}
