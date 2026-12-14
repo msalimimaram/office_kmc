@@ -65,7 +65,19 @@ def access_flags(request):
                 user, session=request.session
             )
 
+    if has_role(user, RoleAssignment.Role.SYSTEM_ADMIN):
+        base_layout = "layouts/system_admin.html"
+    elif has_role(user, RoleAssignment.Role.DEPARTMENT_HEAD):
+        base_layout = "layouts/department_head.html"
+    elif has_role(user, RoleAssignment.Role.SUBSIDIARY_REP):
+        base_layout = "layouts/company_rep.html"
+    elif has_role(user, RoleAssignment.Role.INSURED_PERSON):
+        base_layout = "layouts/insured.html"
+    else:
+        base_layout = "layouts/office.html"
+
     return {
+        "base_layout": base_layout,
         "company_context_options": company_context_options,
         "active_company_id": active_company_id,
         "unread_notification_count": UserNotification.objects.filter(
