@@ -40,6 +40,8 @@
     <a class="quick-card" href="{% url 'personnel_assignments' %}"><span class="quick-icon">♙</span><strong>انتصاب سمت‌های داخلی</strong><p>ثبت پیشنهاد و تعیین نخستین رئیس در شرایط مجاز</p><span class="arrow">←</span></a>
     <a class="quick-card" href="{% url 'role_appointment_proposals' %}"><span class="quick-icon">⚙</span><strong>مدیریت انتصاب نقش‌ها</strong><p>پیشنهاد، پیگیری و کنترل انتصاب‌های عملیاتی</p><span class="arrow">←</span></a>
     <a class="quick-card" href="{% url 'claim_import' %}"><span class="quick-icon">⇧</span><strong>کنترل ورود اطلاعات</strong><p>پایش عملیات ورود فایل‌های بیمه‌ای</p><span class="arrow">←</span></a>
+    <a class="quick-card" href="{% url 'workflow_catalog' %}"><span class="quick-icon">▦</span><strong>کاتالوگ گردش‌کارها</strong><p>مشاهده ۱۹ فرآیند، پیش‌نویس‌ها و وضعیت انتشار</p><span class="arrow">←</span></a>
+    <a class="quick-card" href="{% url 'admin:workflow_workflowdefinition_changelist' %}"><span class="quick-icon">⚙</span><strong>تکمیل پیش‌نویس‌ها</strong><p>ویرایش مراحل، نقش‌ها و مسیرهای اجرایی</p><span class="arrow">←</span></a>
   </div>
 </section>
 {% elif is_department_head %}
@@ -50,6 +52,8 @@
     <a class="quick-card" href="{% url 'appointment_proposals' %}"><span class="quick-icon">✓</span><strong>تأیید پیشنهادهای انتصاب</strong><p>بررسی انتصاب‌های پیشنهادی مدیر سامانه</p><span class="arrow">←</span></a>
     <a class="quick-card" href="{% url 'staff_performance_report' %}"><span class="quick-icon">▥</span><strong>تحلیل عملکرد کارشناسان</strong><p>زمان مشاهده، اقدام، ارجاع و بار کاری</p><span class="arrow">←</span></a>
     <a class="quick-card" href="{% url 'report_list' %}"><span class="quick-icon">▤</span><strong>گزارش‌های مدیریتی</strong><p>تحلیل درخواست‌ها، خسارت‌ها و روندها</p><span class="arrow">←</span></a>
+    <a class="quick-card" href="{% url 'workflow_catalog' %}"><span class="quick-icon">▦</span><strong>کاتالوگ گردش‌کارها</strong><p>مشاهده وضعیت تکمیل و انتشار فرآیندها</p><span class="arrow">←</span></a>
+    <a class="quick-card" href="{% url 'workflow_governance' %}"><span class="quick-icon">✓</span><strong>تأیید گردش‌کارها</strong><p>تعیین مهلت مصوب و انتشار نسخه‌های معتبر</p><span class="arrow">←</span></a>
   </div>
 </section>
 {% endif %}
