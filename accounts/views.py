@@ -163,17 +163,61 @@ def personnel_assignments(request):
                 )
                 record_event(
                     actor=request.user, action="appointment_proposed", obj=proposal,
-                    summary="پیشنهاد انتصاب سمت داخلی برای تأیید رئیس اداره بیمه",
+                    summary="پیشنهاد انتصاب سمت داخلی توسط مدیر سامانه",
                     after_data={"proposal_id": proposal.pk, "user_id": user.pk, "person_id": person.pk,
                         "position_id": position.pk, "line_code": proposal.line_code,
                         "valid_from": valid_from.isoformat(),
                         "valid_until": valid_until.isoformat() if valid_until else None,
                         "status": proposal.status}, request=request,
                 )
+
+                # The first Department Head is the one controlled exception:
+                # with no active head, the System Admin (system custodian)
+                # directly approves the initial appointment. Later appointments
+                # return to the independent Department Head review queue.
+                first_department_head = False
+                if position.code == "department-head":
+                    today = timezone.localdate()
+                    active_head_role = RoleAssignment.objects.filter(
+                        role=RoleAssignment.Role.DEPARTMENT_HEAD,
+                        is_active=True,
+                        valid_from__lte=today,
+                    ).filter(
+                        models.Q(valid_until__isnull=True) | models.Q(valid_until__gte=today)
+                    ).exists()
+                    active_head_position = PositionAssignment.objects.filter(
+                        position__code="department-head",
+                        is_active=True,
+                        valid_from__lte=today,
+                    ).filter(
+                        models.Q(valid_until__isnull=True) | models.Q(valid_until__gte=today)
+                    ).exists()
+                    first_department_head = not (active_head_role or active_head_position)
+
+                if first_department_head:
+                    _apply_appointment_proposal(proposal, request.user, request)
+                    record_event(
+                        actor=request.user,
+                        action="accounts.initial_department_head_designated",
+                        obj=proposal,
+                        summary="تعیین نخستین رئیس اداره بیمه توسط مدیر سامانه در نبود رئیس فعال",
+                        after_data={
+                            "proposal_id": proposal.pk,
+                            "user_id": user.pk,
+                            "position_assignment_id": proposal.applied_position_assignment_id,
+                            "role_assignment_id": proposal.applied_role_assignment_id,
+                            "reviewed_by_id": request.user.pk,
+                            "bootstrap_exception": True,
+                        },
+                        request=request,
+                    )
         except (ValidationError, IntegrityError) as exc:
             messages.error(request, f"پیشنهاد ثبت نشد: {exc}")
         else:
-            messages.success(request, "پیشنهاد ثبت شد؛ تا تأیید رئیس اداره هیچ دسترسی ناشی از این سمت فعال نمی‌شود.")
+            if first_department_head:
+                messages.success(request, "نخستین رئیس اداره بیمه با تأیید و ثبت ممیزی مدیر سامانه منصوب شد.")
+            else:
+                messages.success(request, "پیشنهاد ثبت شد؛ پس از تأیید رئیس اداره، دسترسی ناشی از این سمت فعال می‌شود.")
             return redirect(f"{request.path}?national_id={national_id}")
     elif request.method == "POST" and request.POST.get("action") == "propose_assign" and not person:
         messages.error(request, search_error or "ابتدا شخص معتبر را با کد ملی جست‌وجو کنید.")
