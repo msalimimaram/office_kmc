@@ -178,3 +178,4 @@
  .role-company-rep .quick-grid,.role-insured .quick-grid,.role-department-head .quick-grid,.role-system-admin .quick-grid{grid-template-columns:1fr}
  .role-department-head .management-kpi-grid,.role-system-admin .management-kpi-grid{grid-template-columns:1fr 1fr}
 }
+.workflow-catalog-hero{background:linear-gradient(112deg,#182b43,#285d7d 65%,#3a91a2);border-radius:18px;padding:30px;margin-bottom:18px}.workflow-catalog-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.workflow-catalog-panel{border-radius:18px}.workflow-catalog-panel td small{display:block;color:var(--shell-muted);font-size:9px;margin-top:3px}.status-success{background:#e2f5eb;color:#176a43}.status-danger{background:#fde9e8;color:#a23c35}.workflow-catalog-panel .quick-grid{margin-top:18px}.workflow-catalog-panel .quick-card{min-height:110px}@media(max-width:650px){.workflow-catalog-kpis{grid-template-columns:1fr}.workflow-catalog-hero{padding:22px}}
