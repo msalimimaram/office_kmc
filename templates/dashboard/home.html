@@ -31,6 +31,29 @@
 </section>
 {% endif %}
 
+{% if is_system_admin %}
+<section class="panel governance-panel">
+  <div class="section-heading"><div><p class="eyebrow">امانت‌داری و سلامت سامانه</p><h2>مرکز کنترل مدیر سامانه</h2></div><span class="status">دسترسی حاکمیتی</span></div>
+  <p class="muted">ابزارهای انتصاب، کنترل کیفیت اطلاعات و پایش عملیات در یک نقطه؛ همه اقدامات حساس باید قابل ردیابی و ممیزی باشند.</p>
+  <div class="quick-grid">
+    <a class="quick-card" href="{% url 'person_data_issue_list' %}"><span class="quick-icon">!</span><strong>نواقص اطلاعات بیمه‌شدگان</strong><p>رسیدگی به داده‌های ناقص و ارجاع اصلاح</p><span class="arrow">←</span></a>
+    <a class="quick-card" href="{% url 'personnel_assignments' %}"><span class="quick-icon">♙</span><strong>انتصاب سمت‌های داخلی</strong><p>ثبت پیشنهاد و تعیین نخستین رئیس در شرایط مجاز</p><span class="arrow">←</span></a>
+    <a class="quick-card" href="{% url 'role_appointment_proposals' %}"><span class="quick-icon">⚙</span><strong>مدیریت انتصاب نقش‌ها</strong><p>پیشنهاد، پیگیری و کنترل انتصاب‌های عملیاتی</p><span class="arrow">←</span></a>
+    <a class="quick-card" href="{% url 'claim_import' %}"><span class="quick-icon">⇧</span><strong>کنترل ورود اطلاعات</strong><p>پایش عملیات ورود فایل‌های بیمه‌ای</p><span class="arrow">←</span></a>
+  </div>
+</section>
+{% elif is_department_head %}
+<section class="panel governance-panel">
+  <div class="section-heading"><div><p class="eyebrow">راهبری و تصمیم‌گیری</p><h2>میز کار رئیس اداره بیمه</h2></div><span class="status">نظارت مدیریتی</span></div>
+  <p class="muted">تمرکز بر تصویب انتصاب‌ها، پایش SLA، عملکرد کارشناسان و کیفیت پاسخ‌گویی؛ رسیدگی روزمره پرونده‌ها بر عهده مسئول جاری هر گردش‌کار است.</p>
+  <div class="quick-grid">
+    <a class="quick-card" href="{% url 'appointment_proposals' %}"><span class="quick-icon">✓</span><strong>تأیید پیشنهادهای انتصاب</strong><p>بررسی انتصاب‌های پیشنهادی مدیر سامانه</p><span class="arrow">←</span></a>
+    <a class="quick-card" href="{% url 'staff_performance_report' %}"><span class="quick-icon">▥</span><strong>تحلیل عملکرد کارشناسان</strong><p>زمان مشاهده، اقدام، ارجاع و بار کاری</p><span class="arrow">←</span></a>
+    <a class="quick-card" href="{% url 'report_list' %}"><span class="quick-icon">▤</span><strong>گزارش‌های مدیریتی</strong><p>تحلیل درخواست‌ها، خسارت‌ها و روندها</p><span class="arrow">←</span></a>
+  </div>
+</section>
+{% endif %}
+
 {% if is_management %}
 <section class="quick-grid">
   <a class="quick-card" href="{% url 'staff_performance_report' %}"><span class="quick-icon">▥</span><strong>گزارش عملکرد کارشناسان</strong><p>حجم کار، اقدام‌ها، ارجاع‌ها و زمان اولین پاسخ</p><span class="arrow">←</span></a>
@@ -40,6 +63,8 @@
   <article class="management-kpi"><span>بیمه‌شدگان فعال</span><strong>{{ management_kpis.insured_count }}</strong><small>{{ management_kpis.company_count }} شرکت فعال</small></article>
   <article class="management-kpi"><span>خسارت‌ها</span><strong>{{ management_kpis.claim_count }}</strong><small>{{ management_kpis.paid_claim_count }} مورد پرداخت‌شده</small></article>
   <article class="management-kpi"><span>مبلغ قابل پرداخت</span><strong>{{ management_kpis.payable_amount|floatformat:0 }}</strong><small>ریال</small></article>
+  <article class="management-kpi"><span>مبلغ پرداخت‌شده</span><strong>{{ management_kpis.paid_amount|floatformat:0 }}</strong><small>ریال · {{ management_kpis.paid_claim_ratio }}٪ پرونده‌ها پرداخت‌شده</small></article>
+  <article class="management-kpi"><span>مانده پرداخت</span><strong>{{ management_kpis.outstanding_amount|floatformat:0 }}</strong><small>ریال · تفاوت مبلغ قابل پرداخت و پرداخت‌شده</small></article>
   <article class="management-kpi"><span>نسبت پرداخت</span><strong>{{ management_kpis.payment_rate }}٪</strong><div class="progress"><i style="width:{{ management_kpis.payment_rate }}%"></i></div></article>
   <article class="management-kpi"><span>درخواست‌ها</span><strong>{{ management_kpis.request_count }}</strong><small>{{ management_kpis.open_request_count }} مورد باز</small></article>
   <article class="management-kpi"><span>نرخ خاتمه درخواست</span><strong>{{ management_kpis.resolution_rate }}٪</strong><div class="progress"><i style="width:{{ management_kpis.resolution_rate }}%"></i></div></article>
@@ -71,6 +96,22 @@
     <div class="trend-column"><span class="trend-value">{{ row.count }}</span><div class="trend-bar"><i style="height:{{ row.bar_percent }}%"></i></div><small>{{ row.label }}</small></div>
     {% empty %}<p class="empty">داده‌ای برای نمودار وجود ندارد.</p>{% endfor %}
   </div>
+</section>
+<section class="panel">
+  <div class="section-heading"><div><p class="eyebrow">تحلیل مالی خسارت</p><h2>مبلغ قابل پرداخت در برابر پرداخت واقعی</h2></div><span class="chart-caption">شش ماه اخیر · ریال</span></div>
+  <div class="monthly-finance-chart">
+    {% for row in management_kpis.monthly_trend %}
+    <div class="monthly-finance-column">
+      <div class="monthly-finance-bars">
+        <span class="monthly-payable" style="height:{{ row.payable_percent }}%" title="قابل پرداخت: {{ row.payable|floatformat:0 }}"></span>
+        <span class="monthly-paid" style="height:{{ row.paid_percent }}%" title="پرداخت‌شده: {{ row.paid|floatformat:0 }}"></span>
+      </div>
+      <small>{{ row.label }}</small>
+      <span class="monthly-finance-values">{{ row.payable|floatformat:0 }} / {{ row.paid|floatformat:0 }}</span>
+    </div>
+    {% empty %}<p class="empty">برای این بازه داده مالی ثبت نشده است.</p>{% endfor %}
+  </div>
+  <div class="chart-legend"><span><i class="legend-payable"></i>قابل پرداخت</span><span><i class="legend-paid"></i>پرداخت‌شده</span></div>
 </section>
 {% endif %}
 
