@@ -135,7 +135,6 @@ def access_flags(request):
             "imports": (
                 has_role(user, RoleAssignment.Role.SYSTEM_ADMIN)
                 or has_role(user, RoleAssignment.Role.INSURANCE_SPECIALIST)
-                or has_role(user, RoleAssignment.Role.INSURER_REP)
             ),
             "reports": staff or unit_manager,
         },
