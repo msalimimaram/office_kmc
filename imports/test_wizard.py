@@ -586,12 +586,16 @@ class InsurerFormatRosterImportTests(TestCase):
         return batches.latest("created_at")
 
     def _confirm(self, batch, **approved_fields):
-        response = self.client.post(
-            reverse("profile_import_confirm", args=[batch.pk]),
-            approved_fields,
-        )
-        self.assertEqual(response.status_code, 302)
-        batch.refresh_from_db()
+        response = None
+        for _ in range(500):
+            response = self.client.post(
+                reverse("profile_import_confirm", args=[batch.pk]),
+                approved_fields,
+            )
+            self.assertEqual(response.status_code, 302)
+            batch.refresh_from_db()
+            if batch.status != ImportBatch.Status.PROCESSING:
+                break
         if batch.status != ImportBatch.Status.PROCESSED:
             storage = getattr(response.wsgi_request, "_messages", None)
             messages = [str(message) for message in storage] if storage else []
