@@ -291,7 +291,7 @@ class RoleDashboardTests(TestCase):
         response = client.get(reverse("dashboard"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "درخواست محرمانه کمک‌هزینه")
-        self.assertContains(response, "ورود اطلاعات از اکسل")
+        self.assertNotContains(response, "ورود اطلاعات از اکسل")
 
     def test_specialist_dashboard_does_not_count_confidential_request_tasks(self):
         specialist = User.objects.create_user(
