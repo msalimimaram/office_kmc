@@ -370,6 +370,69 @@ def workflow_satisfaction_submitted(request, pk):
 
 
 @login_required
+def workflow_catalog(request):
+    """Readiness view for the operational workflow catalogue."""
+    if not (
+        has_active_governance_assignment(request.user, RoleAssignment.Role.SYSTEM_ADMIN)
+        or has_active_governance_assignment(request.user, RoleAssignment.Role.DEPARTMENT_HEAD)
+    ):
+        raise PermissionDenied("مشاهده وضعیت کاتالوگ گردش‌کار فقط برای مدیر سامانه و رئیس اداره بیمه مجاز است.")
+
+    from requests_portal.models import ServiceRequest
+    from core.management.commands.audit_workflows import Command as WorkflowAuditCommand
+
+    required_codes = set(ServiceRequest.Kind.values) | WorkflowAuditCommand.DOMAIN_CODES
+    service_titles = dict(ServiceRequest.Kind.choices)
+    rows = []
+    for code in sorted(required_codes):
+        active = WorkflowDefinition.objects.filter(
+            code=code, is_active=True
+        ).order_by("-version").first()
+        draft = WorkflowDefinition.objects.filter(
+            code=code, is_active=False, published_at__isnull=True,
+            approved_by__isnull=True,
+        ).order_by("-version").first()
+        definition = active or draft
+        steps = list(definition.steps.all()) if definition else []
+        transitions = list(definition.transitions.all()) if definition else []
+        unconfirmed_sla = sum(
+            1 for step in steps
+            if not step.is_terminal and (
+                step.sla_minutes <= 0
+                or not step.sla_confirmed_by_id
+                or not step.sla_confirmed_at
+            )
+        )
+        rows.append({
+            "code": code,
+            "title": (
+                service_titles.get(code)
+                or (definition.title if definition else code.replace("_", " ").title())
+            ),
+            "active": active,
+            "draft": draft,
+            "definition": definition,
+            "step_count": len(steps),
+            "transition_count": len(transitions),
+            "unconfirmed_sla": unconfirmed_sla,
+            "state": "active" if active else ("draft" if draft else "missing"),
+        })
+
+    return render(request, "workflow/workflow_catalog.html", {
+        "rows": rows,
+        "active_count": sum(row["state"] == "active" for row in rows),
+        "draft_count": sum(row["state"] == "draft" for row in rows),
+        "missing_count": sum(row["state"] == "missing" for row in rows),
+        "is_system_admin": has_active_governance_assignment(
+            request.user, RoleAssignment.Role.SYSTEM_ADMIN
+        ),
+        "is_department_head": has_active_governance_assignment(
+            request.user, RoleAssignment.Role.DEPARTMENT_HEAD
+        ),
+    })
+
+
+@login_required
 def workflow_governance(request):
     """Department Head queue for approving System Admin workflow proposals."""
     if not has_active_governance_assignment(
