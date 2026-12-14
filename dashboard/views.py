@@ -29,7 +29,7 @@ def _capabilities_for(user):
     if has_role(user, RoleAssignment.Role.DEPARTMENT_HEAD):
         return {
             "claims", "requests", "tasks", "assets", "contracts", "people",
-            "correspondence", "imports", "review", "reports",
+            "correspondence", "review", "reports",
         }
 
     if has_role(user, RoleAssignment.Role.INSURANCE_SPECIALIST):
