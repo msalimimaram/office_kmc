@@ -15,6 +15,7 @@ from imports.models import ImportBatch, InsuredRosterRecord
 from imports.wizard import _claims_national_id, _mapped_rows, _parse_date
 from organizations.models import Company, Person, PersonEmployment, PersonDataIssue
 from workflow.models import WorkflowDefinition
+from auditlog.models import AuditEvent
 
 
 @override_settings(DEBUG=True, CLAMD_HOST="")
@@ -600,6 +601,46 @@ class InsurerFormatRosterImportTests(TestCase):
                 f"{messages or 'هیچ پیامی در پاسخ ذخیره نشده است.'}"
             )
 
+    def test_pending_roster_batch_can_be_discarded_and_audited(self):
+        batch = ImportBatch.objects.create(
+            batch_number="IMP-DISCARD-ROSTER-01",
+            source_type="insured_roster",
+            file=self._upload([self._row(national_id="0012345696")]),
+            uploaded_by=self.admin,
+            status=ImportBatch.Status.VALIDATED,
+            total_rows=1,
+            valid_rows=1,
+            invalid_rows=0,
+            preview_data=[{"national_id": "0012345696"}],
+        )
+        self.assertTrue(batch.file.storage.exists(batch.file.name))
+
+        response = self.client.post(
+            reverse("discard_insured_roster_batch", args=[batch.pk])
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(ImportBatch.objects.filter(pk=batch.pk).exists())
+        self.assertTrue(AuditEvent.objects.filter(
+            action="insured_roster_import_batch_discarded",
+            object_id=str(batch.pk),
+        ).exists())
+
+    def test_processed_roster_batch_cannot_be_discarded(self):
+        batch = ImportBatch.objects.create(
+            batch_number="IMP-PROCESSED-ROSTER-01",
+            source_type="insured_roster",
+            file=self._upload([self._row(national_id="0012345695")]),
+            uploaded_by=self.admin,
+            status=ImportBatch.Status.PROCESSED,
+            total_rows=1,
+            valid_rows=1,
+        )
+        response = self.client.post(
+            reverse("discard_insured_roster_batch", args=[batch.pk])
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(ImportBatch.objects.filter(pk=batch.pk).exists())
+
     def test_real_insurer_layout_links_dependents_by_primary_member_code_and_keeps_source_versions(self):
         primary = self._row()
         dependent = self._row(
@@ -747,6 +788,8 @@ class InsurerFormatRosterImportTests(TestCase):
         response = self.client.get(reverse("profile_import", args=["insured_roster"]))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(set(response.context["form"].fields), {"file"})
+        self.assertContains(response, "ردیف‌های معتبر پس از تأیید ثبت می‌شوند")
+
 
         response = self.client.post(
             reverse("profile_import", args=["insured_roster"]),
