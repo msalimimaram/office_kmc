@@ -120,8 +120,10 @@ def request_create(request):
                     ).order_by("-version").first()
                     if not active_definition:
                         raise ValidationError(
-                            f"گردش‌کار فعال و منتشرشده برای نوع درخواست «{item.get_kind_display()}» تعریف نشده است؛ "
-                            "ثبت درخواست تا زمان انتشار گردش‌کار مجاز نیست."
+                            f"ثبت «{item.get_kind_display()}» فعلاً امکان‌پذیر نیست؛ "
+                            "گردش‌کار این نوع درخواست هنوز منتشر نشده است. "
+                            "مدیر سامانه باید پیش‌نویس را تکمیل کند و رئیس اداره بیمه پس از بررسی مسیرها و تأیید مهلت‌های کاری، آن را منتشر کند. "
+                            "هیچ درخواست ناقصی ذخیره نشده است."
                         )
                     initial_assignee, delegation = resolve_initial_assignee(
                         definition=active_definition,
