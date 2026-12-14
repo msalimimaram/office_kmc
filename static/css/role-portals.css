@@ -1,0 +1,33 @@
+/* Distinct, role-aware visual systems. Shared components retain one accessible design language. */
+.role-office{--role-accent:#245b82;--role-accent-soft:#e9f2f8;--role-glow:rgba(36,91,130,.12)}
+.role-company-rep{--role-accent:#187d78;--role-accent-soft:#e6f5f2;--role-glow:rgba(24,125,120,.13)}
+.role-insured{--role-accent:#526ca7;--role-accent-soft:#edf0fb;--role-glow:rgba(82,108,167,.12)}
+.role-department-head{--role-accent:#946d2f;--role-accent-soft:#f8f1e4;--role-glow:rgba(148,109,47,.14)}
+.role-system-admin{--role-accent:#6253a2;--role-accent-soft:#f0edfb;--role-glow:rgba(98,83,162,.14)}
+.app-sidebar{background:linear-gradient(165deg,var(--shell-sidebar),color-mix(in srgb,var(--shell-sidebar) 86%,var(--role-accent)))}
+.role-company-rep .sidebar-brand .brand-mark{background:linear-gradient(145deg,#d8f5ef,#9ddbd0);color:#145e5a}
+.role-insured .sidebar-brand .brand-mark{background:linear-gradient(145deg,#e5eaff,#b8c5ed);color:#344c8a}
+.role-department-head .sidebar-brand .brand-mark{background:linear-gradient(145deg,#fff0cf,#e4c58a);color:#72501e}
+.role-system-admin .sidebar-brand .brand-mark{background:linear-gradient(145deg,#eee8ff,#c8b9f0);color:#493c80}
+.role-company-rep .sidebar-link[aria-current="page"],.role-insured .sidebar-link[aria-current="page"],.role-department-head .sidebar-link[aria-current="page"],.role-system-admin .sidebar-link[aria-current="page"]{box-shadow:inset -3px 0 var(--role-accent)}
+.role-company-rep .app-topbar{border-bottom:2px solid color-mix(in srgb,var(--role-accent) 28%,var(--shell-border))}
+.role-insured .app-topbar{border-bottom:2px solid color-mix(in srgb,var(--role-accent) 25%,var(--shell-border))}
+.role-department-head .app-topbar{background:linear-gradient(90deg,var(--shell-surface),color-mix(in srgb,var(--role-accent-soft) 48%,var(--shell-surface)));border-bottom:2px solid color-mix(in srgb,var(--role-accent) 35%,var(--shell-border))}
+.role-system-admin .app-topbar{background:linear-gradient(90deg,var(--shell-surface),color-mix(in srgb,var(--role-accent-soft) 55%,var(--shell-surface)));border-bottom:2px solid color-mix(in srgb,var(--role-accent) 38%,var(--shell-border))}
+.role-company-rep .hero,.role-insured .hero,.role-department-head .hero,.role-system-admin .hero{box-shadow:0 12px 34px var(--role-glow)}
+.role-company-rep .hero{background:linear-gradient(115deg,#123e43,#176b69 72%,#238d83)}
+.role-insured .hero{background:linear-gradient(115deg,#263c68,#405b91 72%,#6078ad)}
+.role-department-head .hero{background:linear-gradient(115deg,#3f3425,#6d532f 72%,#92713e)}
+.role-system-admin .hero{background:linear-gradient(115deg,#292747,#494276 72%,#665c9b)}
+.role-company-rep .management-kpi,.role-insured .insured-card,.role-department-head .management-kpi,.role-system-admin .management-kpi{border-top:3px solid color-mix(in srgb,var(--role-accent) 72%,transparent)}
+.role-company-rep .quick-card:hover,.role-insured .quick-card:hover,.role-department-head .quick-card:hover,.role-system-admin .quick-card:hover{border-color:var(--role-accent);box-shadow:0 12px 28px var(--role-glow);transform:translateY(-2px)}
+.role-company-rep .quick-icon,.role-insured .quick-icon,.role-department-head .quick-icon,.role-system-admin .quick-icon{color:var(--role-accent);background:var(--role-accent-soft)}
+.role-department-head .management-kpi-grid,.role-system-admin .management-kpi-grid{gap:14px}
+.role-department-head .management-kpi,.role-system-admin .management-kpi{border-radius:15px}
+.role-department-head .panel,.role-system-admin .panel{border-radius:16px}
+.role-department-head .section-heading h2,.role-system-admin .section-heading h2{letter-spacing:-.2px}
+.role-insured .insured-primary{border:1px solid color-mix(in srgb,var(--role-accent) 32%,transparent)}
+.role-insured .quick-card{min-height:140px}
+.role-company-rep .quick-card{min-height:132px}
+@media(max-width:700px){.role-insured .quick-card,.role-company-rep .quick-card{min-height:118px}}
+:root[data-theme="dark"] .role-company-rep,:root[data-theme="dark"] .role-insured,:root[data-theme="dark"] .role-department-head,:root[data-theme="dark"] .role-system-admin{--role-accent-soft:#24364a}
