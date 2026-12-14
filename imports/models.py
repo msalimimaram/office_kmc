@@ -6,6 +6,7 @@ class ImportBatch(models.Model):
     class Status(models.TextChoices):
         UPLOADED = "uploaded", "بارگذاری‌شده"
         VALIDATED = "validated", "اعتبارسنجی‌شده و در انتظار تأیید"
+        PROCESSING = "processing", "در حال ثبت گروهی"
         PROCESSED = "processed", "تأیید و پردازش‌شده"
         FAILED = "failed", "ناموفق"
 
@@ -24,6 +25,9 @@ class ImportBatch(models.Model):
     reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="reviewed_import_batches")
     reviewed_at = models.DateTimeField("زمان تأیید", null=True, blank=True)
     review_note = models.TextField("یادداشت بررسی", blank=True)
+    processing_phase = models.CharField("مرحله ثبت", max_length=20, blank=True)
+    processing_cursor = models.PositiveIntegerField("موقعیت پردازش", default=0)
+    processing_completed_rows = models.PositiveIntegerField("ردیف‌های پردازش‌شده", default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 
 
