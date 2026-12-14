@@ -2049,6 +2049,64 @@ def import_batch_errors_export(request, batch_id):
 
 
 @login_required
+def discard_insured_roster_batch(request, batch_id):
+    if request.method != "POST":
+        raise PermissionDenied
+    batch = get_object_or_404(
+        ImportBatch.objects.select_related("uploaded_by"), pk=batch_id
+    )
+    if batch.source_type != "insured_roster" or not has_role(
+        request.user, RoleAssignment.Role.SYSTEM_ADMIN
+    ):
+        raise PermissionDenied
+    if batch.status not in {
+        ImportBatch.Status.UPLOADED,
+        ImportBatch.Status.VALIDATED,
+        ImportBatch.Status.FAILED,
+    }:
+        messages.error(
+            request,
+            "فقط فایل‌های بارگذاری‌شده یا در انتظار تأیید قابل حذف‌اند؛ سوابق ثبت نهایی‌شده حفظ می‌شوند.",
+        )
+        return redirect("profile_import", profile="insured_roster")
+    if InsuredRosterRecord.objects.filter(batch=batch).exists():
+        messages.error(
+            request,
+            "برای این عملیات سابقه نسخه‌ای ثبت شده است؛ حذف آن مجاز نیست.",
+        )
+        return redirect("profile_import", profile="insured_roster")
+
+    batch_id_value = batch.pk
+    batch_number = batch.batch_number
+    file_name = batch.file.name if batch.file else ""
+    file_storage = batch.file.storage if batch.file else None
+    with transaction.atomic():
+        record_event(
+            actor=request.user,
+            action="insured_roster_import_batch_discarded",
+            object_type="ImportBatch",
+            object_id=batch_id_value,
+            summary="فایل فهرست بیمه‌شدگان پیش از ثبت نهایی توسط مدیر سامانه حذف شد.",
+            before_data={
+                "batch_number": batch_number,
+                "status": batch.status,
+                "total_rows": batch.total_rows,
+                "valid_rows": batch.valid_rows,
+                "invalid_rows": batch.invalid_rows,
+            },
+        )
+        batch.delete()
+        if file_name and file_storage:
+            transaction.on_commit(
+                lambda: file_storage.delete(file_name)
+            )
+
+    request.session.pop("import_result_batch_insured_roster", None)
+    messages.success(request, f"فایل بارگذاری‌نشده {batch_number} حذف شد؛ سوابق ثبت‌شده قبلی دست‌نخورده باقی ماندند.")
+    return redirect("profile_import", profile="insured_roster")
+
+
+@login_required
 def profile_import(request, profile):
     spec = get_profile(profile)
     if not spec or not _profile_allowed(request.user, profile):
@@ -2209,7 +2267,7 @@ def profile_import(request, profile):
                 approval_rows.append(display_item)
 
     candidate_batches = ImportBatch.objects.filter(
-        status=ImportBatch.Status.VALIDATED,
+        status__in=[ImportBatch.Status.VALIDATED, ImportBatch.Status.FAILED],
         source_type=profile,
     ).select_related("uploaded_by")
     # Insured-roster imports are intentionally approved by a System Admin.
@@ -2222,8 +2280,20 @@ def profile_import(request, profile):
     candidate_batches = candidate_batches.order_by("-created_at")[:100]
     pending_batches = []
     for item in candidate_batches:
-        item.can_confirm = _can_review_batch(request.user, item)
-        if item.can_confirm:
+        item.can_confirm = (
+            item.status == ImportBatch.Status.VALIDATED
+            and _can_review_batch(request.user, item)
+        )
+        item.can_discard = (
+            profile == "insured_roster"
+            and has_role(request.user, RoleAssignment.Role.SYSTEM_ADMIN)
+            and item.status in {
+                ImportBatch.Status.UPLOADED,
+                ImportBatch.Status.VALIDATED,
+                ImportBatch.Status.FAILED,
+            }
+        )
+        if item.can_confirm or item.can_discard:
             pending_batches.append(item)
         if len(pending_batches) >= 30:
             break
@@ -2243,6 +2313,15 @@ def profile_import(request, profile):
         and batch.valid_rows and _can_review_batch(request.user, batch)
         and (batch.uploaded_by_id != request.user.pk or profile == "insured_roster")
     )
+    can_discard_batch = bool(
+        batch and profile == "insured_roster"
+        and has_role(request.user, RoleAssignment.Role.SYSTEM_ADMIN)
+        and batch.status in {
+            ImportBatch.Status.UPLOADED,
+            ImportBatch.Status.VALIDATED,
+            ImportBatch.Status.FAILED,
+        }
+    )
     return render(request, "imports/profile_import.html", {
         "export_companies": export_companies,
         "processed_roster_batches": processed_roster_batches,
@@ -2252,6 +2331,7 @@ def profile_import(request, profile):
         "batch": batch,
         "approval_rows": approval_rows,
         "confirm_available": confirm_available,
+        "can_discard_batch": can_discard_batch,
         "pending_batches": pending_batches,
         "insured_roster": profile == "insured_roster",
     })
