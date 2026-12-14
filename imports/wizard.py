@@ -2120,15 +2120,8 @@ def profile_import(request, profile):
     if request.method == "POST":
         # A new attempt supersedes any result that was not consumed by a GET.
         request.session.pop(f"import_result_batch_{profile}", None)
-        # Keep detailed errors only for the current upload attempt. Older
-        # batches retain their audit counts/source files, not stale error data.
-        previous_error_batches = ImportBatch.objects.filter(
-            source_type=profile, uploaded_by=request.user, invalid_rows__gt=0
-        ).exclude(status=ImportBatch.Status.PROCESSED)
-        for previous_batch in previous_error_batches.iterator():
-            previous_batch.error_rows = []
-            previous_batch.result_report = ""
-            previous_batch.save(update_fields=["error_rows", "result_report"])
+        # Previous upload batches keep their rejection evidence until the
+        # administrator explicitly discards an unprocessed batch.
         if profile == "insured_roster":
             form = FixedInsuredRosterImportForm(request.POST, request.FILES)
         elif profile == "claims":
@@ -2746,12 +2739,12 @@ def _process_insured_roster_row(batch, reviewer, post_data, row, version_cache):
             InsuredRosterRecord.objects.filter(person=person)
             .aggregate(value=models.Max("version"))["value"] or 0
         )
-    version_cache[person.pk] += 1
+    next_version = version_cache[person.pk] + 1
     record = InsuredRosterRecord(
         person=person,
         company=company,
         batch=batch,
-        version=version_cache[person.pk],
+        version=next_version,
         source_row=row["source_row"],
         member_code=row["member_code"],
         primary_member_code=row["primary_member_code"],
@@ -2770,6 +2763,7 @@ def _process_insured_roster_row(batch, reviewer, post_data, row, version_cache):
         approved_by=reviewer,
     )
     record.save()
+    version_cache[person.pk] = next_version
     record_event(
         actor=reviewer,
         action="insured_roster_version_recorded",
@@ -2834,16 +2828,26 @@ def _process_insured_roster_batch_chunk(batch, reviewer, post_data):
         national_ids = sorted({row["national_id"] for row in rows})
         start = batch.processing_cursor
         chunk_ids = national_ids[start:start + ROSTER_IMPORT_CHUNK_SIZE]
+        import logging
         from organizations.services import synchronize_person_data_issues
         people = Person.objects.filter(
             national_id__in=chunk_ids
         ).select_related("company")
         for person in people:
-            synchronize_person_data_issues(
-                person,
-                actor=reviewer,
-                source_reference=batch.batch_number,
-            )
+            try:
+                synchronize_person_data_issues(
+                    person,
+                    actor=reviewer,
+                    source_reference=batch.batch_number,
+                )
+            except Exception:
+                # Missing-data work items are a follow-up workflow. A task
+                # creation failure must not undo already validated insured rows.
+                logging.getLogger(__name__).exception(
+                    "Could not synchronize person data issues for person %s in batch %s",
+                    person.pk,
+                    batch.batch_number,
+                )
         batch.processing_cursor = start + len(chunk_ids)
         if batch.processing_cursor >= len(national_ids):
             batch.processing_phase = "complete"
