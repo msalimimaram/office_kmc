@@ -15,6 +15,7 @@ from imports.models import ImportBatch, InsuredRosterRecord
 from imports.wizard import _claims_national_id, _mapped_rows, _parse_date
 from organizations.models import Company, Person, PersonEmployment, PersonDataIssue
 from workflow.models import WorkflowDefinition
+from unittest.mock import patch
 from auditlog.models import AuditEvent
 
 
@@ -619,15 +620,96 @@ class InsurerFormatRosterImportTests(TestCase):
         )
         self.assertTrue(batch.file.storage.exists(batch.file.name))
 
-        response = self.client.post(
-            reverse("discard_insured_roster_batch", args=[batch.pk])
-        )
+        file_name = batch.file.name
+        storage = batch.file.storage
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(
+                reverse("discard_insured_roster_batch", args=[batch.pk])
+            )
         self.assertEqual(response.status_code, 302)
         self.assertFalse(ImportBatch.objects.filter(pk=batch.pk).exists())
+        self.assertFalse(storage.exists(file_name))
         self.assertTrue(AuditEvent.objects.filter(
             action="insured_roster_import_batch_discarded",
             object_id=str(batch.pk),
         ).exists())
+
+    def test_roster_confirmation_resumes_from_committed_chunk_cursor(self):
+        rows = [
+            self._row(
+                member_code="10101", primary_code="10101",
+                national_id="0012345693",
+            ),
+            self._row(
+                member_code="10102", primary_code="10102",
+                national_id="0012345694",
+            ),
+        ]
+        batch = self._upload_rows(rows)
+
+        with patch("imports.wizard.ROSTER_IMPORT_CHUNK_SIZE", 1):
+            response = self.client.post(
+                reverse("profile_import_confirm", args=[batch.pk])
+            )
+            self.assertEqual(response.status_code, 302)
+            batch.refresh_from_db()
+            self.assertEqual(batch.status, ImportBatch.Status.PROCESSING)
+            self.assertEqual(batch.processing_phase, "primary")
+            self.assertEqual(batch.processing_cursor, 1)
+            self.assertTrue(Person.objects.filter(national_id="0012345693").exists())
+            self.assertFalse(Person.objects.filter(national_id="0012345694").exists())
+
+            self._confirm(batch)
+
+        batch.refresh_from_db()
+        self.assertEqual(batch.status, ImportBatch.Status.PROCESSED)
+        self.assertTrue(Person.objects.filter(national_id="0012345694").exists())
+        self.assertEqual(InsuredRosterRecord.objects.filter(batch=batch).count(), 2)
+
+    def test_runtime_error_on_one_valid_preview_row_does_not_rollback_other_valid_rows(self):
+        existing = Person.objects.create(
+            company=self.company,
+            national_id="0012345692",
+            first_name="نام اولیه",
+            last_name="خانوادگی اولیه",
+            birth_date=date(1990, 1, 1),
+            relationship=Person.Relationship.EMPLOYEE,
+            mobile="09120000092",
+            is_insured=True,
+            is_active=True,
+        )
+        batch = self._upload_rows([
+            self._row(
+                member_code="10201", primary_code="10201",
+                national_id=existing.national_id,
+                first_name="نام اولیه",
+                last_name="خانوادگی اولیه",
+                mobile=existing.mobile,
+            ),
+            self._row(
+                member_code="10202", primary_code="10202",
+                national_id="0012345691",
+            ),
+        ])
+        self.assertEqual(batch.valid_rows, 2)
+        self.assertEqual(batch.invalid_rows, 0)
+
+        existing.first_name = "تغییر هم‌زمان خارج از فایل"
+        existing.save(update_fields=["first_name", "updated_at"])
+
+        self._confirm(batch)
+
+        batch.refresh_from_db()
+        existing.refresh_from_db()
+        self.assertEqual(batch.status, ImportBatch.Status.PROCESSED)
+        self.assertEqual(batch.valid_rows, 1)
+        self.assertEqual(batch.invalid_rows, 1)
+        self.assertEqual(existing.first_name, "تغییر هم‌زمان خارج از فایل")
+        self.assertTrue(Person.objects.filter(national_id="0012345691").exists())
+        self.assertEqual(InsuredRosterRecord.objects.filter(batch=batch).count(), 1)
+        self.assertTrue(any(
+            item["row_number"] == 2 for item in batch.error_rows
+        ))
 
     def test_processed_roster_batch_cannot_be_discarded(self):
         batch = ImportBatch.objects.create(
