@@ -20,6 +20,7 @@ class Migration(migrations.Migration):
                 ],
                 default="uploaded",
                 max_length=16,
+                verbose_name="وضعیت",
             ),
         ),
         migrations.AddField(
