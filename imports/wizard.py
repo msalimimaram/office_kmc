@@ -3366,13 +3366,22 @@ def profile_import_confirm(request, batch_id):
                     batch.review_note = request.POST.get(
                         "review_note", batch.review_note
                     ).strip()[:4000]
+                    batch.column_mapping = dict(batch.column_mapping or {})
+                    batch.column_mapping["_approved_change_flags"] = sorted(
+                        key for key in request.POST.keys()
+                        if key.startswith("approve_") and request.POST.get(key) == "1"
+                    )
                     batch.save(update_fields=[
                         "status", "processing_phase", "processing_cursor",
-                        "processing_completed_rows", "review_note",
+                        "processing_completed_rows", "review_note", "column_mapping",
                     ])
 
+                approved_change_post_data = {
+                    key: "1"
+                    for key in batch.column_mapping.get("_approved_change_flags", [])
+                }
                 finished = _process_insured_roster_batch_chunk(
-                    batch, request.user, request.POST
+                    batch, request.user, approved_change_post_data
                 )
                 if not finished:
                     batch.save(update_fields=[
