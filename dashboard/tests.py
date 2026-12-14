@@ -44,6 +44,47 @@ class RolePortalTemplateSelectionTests(TestCase):
                 self.assertContains(response, "خلاصه وضعیت بیمه‌ای")
 
 
+    def test_specialist_with_insured_role_uses_staff_portal_not_insured_portal(self):
+        company = Company.objects.create(code="PORTAL-MULTI", name="شرکت نقش چندگانه")
+        user = User.objects.create_user(
+            username="portal-multi-role",
+            password="StrongPass!2026",
+            must_change_password=False,
+            company=company,
+        )
+        RoleAssignment.objects.create(
+            user=user, role=RoleAssignment.Role.INSURED_PERSON,
+            reason="نقش بیمه‌شده برای آزمون چندنقشی",
+        )
+        RoleAssignment.objects.create(
+            user=user, role=RoleAssignment.Role.INSURANCE_SPECIALIST,
+            line_code="health", reason="نقش تخصصی برای آزمون چندنقشی",
+        )
+        client = Client()
+        client.force_login(user)
+        response = client.get(reverse("dashboard"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["base_layout"], "layouts/office.html")
+        self.assertFalse(response.context["is_employee_dashboard"])
+
+    def test_specialist_access_to_people_is_scoped_not_global(self):
+        company = Company.objects.create(code="PORTAL-SCOPE", name="شرکت دامنه آزمون")
+        specialist = User.objects.create_user(
+            username="portal-specialist-scope",
+            password="StrongPass!2026",
+            must_change_password=False,
+        )
+        RoleAssignment.objects.create(
+            user=specialist, role=RoleAssignment.Role.INSURANCE_SPECIALIST,
+            line_code="health", reason="آزمون دامنه دسترسی",
+        )
+        client = Client()
+        client.force_login(specialist)
+        response = client.get(reverse("people_list"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["page_obj"].paginator.count, 0)
+
+
 class WorkflowDashboardQueueTests(TestCase):
     def setUp(self):
         from accounts.models import OrganizationalPosition, OrganizationalUnit
