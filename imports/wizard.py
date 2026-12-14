@@ -2268,7 +2268,11 @@ def profile_import(request, profile):
                 approval_rows.append(display_item)
 
     candidate_batches = ImportBatch.objects.filter(
-        status__in=[ImportBatch.Status.VALIDATED, ImportBatch.Status.FAILED],
+        status__in=[
+            ImportBatch.Status.VALIDATED,
+            ImportBatch.Status.PROCESSING,
+            ImportBatch.Status.FAILED,
+        ],
         source_type=profile,
     ).select_related("uploaded_by")
     # Insured-roster imports are intentionally approved by a System Admin.
@@ -2285,6 +2289,11 @@ def profile_import(request, profile):
             item.status == ImportBatch.Status.VALIDATED
             and _can_review_batch(request.user, item)
         )
+        item.can_continue = (
+            profile == "insured_roster"
+            and item.status == ImportBatch.Status.PROCESSING
+            and _can_review_batch(request.user, item)
+        )
         item.can_discard = (
             profile == "insured_roster"
             and has_role(request.user, RoleAssignment.Role.SYSTEM_ADMIN)
@@ -2294,7 +2303,7 @@ def profile_import(request, profile):
                 ImportBatch.Status.FAILED,
             }
         )
-        if item.can_confirm or item.can_discard:
+        if item.can_confirm or item.can_continue or item.can_discard:
             pending_batches.append(item)
         if len(pending_batches) >= 30:
             break
@@ -2334,6 +2343,7 @@ def profile_import(request, profile):
         "confirm_available": confirm_available,
         "can_discard_batch": can_discard_batch,
         "pending_batches": pending_batches,
+        "auto_continue_batch_id": request.GET.get("continue_batch", ""),
         "insured_roster": profile == "insured_roster",
     })
 
@@ -2832,7 +2842,6 @@ def _process_insured_roster_batch_chunk(batch, reviewer, post_data):
                 actor=reviewer,
                 source_reference=batch.batch_number,
             )
-        batch.processing_completed_rows += len(chunk_ids)
         batch.processing_cursor = start + len(chunk_ids)
         if batch.processing_cursor >= len(national_ids):
             batch.processing_phase = "complete"
