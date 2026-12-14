@@ -129,7 +129,14 @@ def access_flags(request):
             "people": staff or has_role(user, RoleAssignment.Role.SUBSIDIARY_REP) or has_role(user, RoleAssignment.Role.INSURED_PERSON),
             "leadership_titles": has_global_access(user) or has_role(user, RoleAssignment.Role.SUBSIDIARY_REP),
             "tasks": staff or unit_manager,
-            "imports": staff or has_role(user, RoleAssignment.Role.INSURER_REP),
+            # Data-import privileges belong to the System Admin, operational
+            # specialists and insurer representatives, not the Department
+            # Head's governance-only role.
+            "imports": (
+                has_role(user, RoleAssignment.Role.SYSTEM_ADMIN)
+                or has_role(user, RoleAssignment.Role.INSURANCE_SPECIALIST)
+                or has_role(user, RoleAssignment.Role.INSURER_REP)
+            ),
             "reports": staff or unit_manager,
         },
     }
