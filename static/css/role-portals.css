@@ -31,3 +31,19 @@
 .role-company-rep .quick-card{min-height:132px}
 @media(max-width:700px){.role-insured .quick-card,.role-company-rep .quick-card{min-height:118px}}
 :root[data-theme="dark"] .role-company-rep,:root[data-theme="dark"] .role-insured,:root[data-theme="dark"] .role-department-head,:root[data-theme="dark"] .role-system-admin{--role-accent-soft:#24364a}
+
+/* Executive financial comparison chart */
+.monthly-finance-chart{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px;align-items:end;min-height:230px;padding:18px 8px 8px;border-bottom:1px solid var(--shell-border)}
+.monthly-finance-column{display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0}
+.monthly-finance-bars{height:155px;width:min(100%,48px);display:flex;align-items:flex-end;justify-content:center;gap:5px;border-bottom:1px solid var(--shell-border);background:linear-gradient(to top,transparent 24%,var(--shell-border) 25%,transparent 25%,transparent 49%,var(--shell-border) 50%,transparent 50%,transparent 74%,var(--shell-border) 75%,transparent 75%)}
+.monthly-finance-bars span{display:block;width:15px;min-height:2px;border-radius:5px 5px 0 0;transition:height .25s ease}
+.monthly-payable{background:#8fa8bf}.monthly-paid{background:var(--role-accent,#286ca7)}
+.monthly-finance-column>small{font-size:10px;color:var(--shell-muted)}
+.monthly-finance-values{font-size:8px;color:var(--shell-muted);direction:ltr;white-space:nowrap}
+.chart-legend{display:flex;gap:18px;justify-content:center;padding-top:14px;color:var(--shell-muted);font-size:10px}
+.chart-legend>span{display:flex;align-items:center;gap:6px}.chart-legend i{width:9px;height:9px;border-radius:3px;display:inline-block}
+.legend-payable{background:#8fa8bf}.legend-paid{background:var(--role-accent,#286ca7)}
+.governance-panel{border-top:3px solid var(--role-accent,#286ca7)}
+.governance-panel>.quick-grid{margin-top:16px}
+@media(max-width:720px){.monthly-finance-chart{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:22px}.monthly-finance-values{font-size:7px}}
+@media(max-width:420px){.monthly-finance-chart{gap:8px}.monthly-finance-bars{height:120px}.monthly-finance-values{white-space:normal;text-align:center}}
