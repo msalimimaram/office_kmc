@@ -5,6 +5,9 @@
 <a class="sidebar-link" href="{% url 'personnel_assignments' %}"><span class="sidebar-icon">♙</span><span>انتصاب سمت‌های داخلی</span></a>
 <a class="sidebar-link" href="{% url 'role_appointment_proposals' %}"><span class="sidebar-icon">⚙</span><span>انتصاب نقش‌های عملیاتی</span></a>
 <a class="sidebar-link" href="{% url 'person_data_issue_list' %}"><span class="sidebar-icon">!</span><span>نواقص اطلاعات</span></a>
+<span class="sidebar-section-label">حاکمیت گردش‌کارها</span>
+<a class="sidebar-link" href="{% url 'workflow_catalog' %}"><span class="sidebar-icon">▦</span><span>وضعیت کاتالوگ گردش‌کار</span></a>
+<a class="sidebar-link" href="{% url 'admin:workflow_workflowdefinition_changelist' %}"><span class="sidebar-icon">⚙</span><span>تعریف و تکمیل گردش‌کارها</span></a>
 <span class="sidebar-section-label">کنترل عملیات</span>
 <a class="sidebar-link" href="{% url 'workflow_case_list' %}"><span class="sidebar-icon">↗</span><span>پایش گردش‌کارها</span></a>
 {% if access.delegation_manage %}<a class="sidebar-link" href="{% url 'delegation_management' %}"><span class="sidebar-icon">⇄</span><span>مدیریت تفویض اختیار</span></a>{% endif %}
