@@ -36,6 +36,12 @@ class RolePortalTemplateSelectionTests(TestCase):
             response = client.get(reverse("dashboard"))
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.context["base_layout"], expected_layout)
+            if role == RoleAssignment.Role.SUBSIDIARY_REP:
+                self.assertTrue(response.context["is_company_rep_dashboard"])
+                self.assertContains(response, "میز کار نمایندگی")
+            if role == RoleAssignment.Role.INSURED_PERSON:
+                self.assertTrue(response.context["is_employee_dashboard"])
+                self.assertContains(response, "خلاصه وضعیت بیمه‌ای")
 
 
 class WorkflowDashboardQueueTests(TestCase):
