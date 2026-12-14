@@ -67,7 +67,7 @@
 <section class="panel">
   <h2>بارگذاری فایل اکسل</h2>
   {% if insured_roster %}
-    <p>قالب ثابت بیمه‌گر (ستون‌های A تا AF). در صورت وجود حتی یک ردیف خطادار، کل فایل ثبت نمی‌شود. اطلاعات اشخاص موجود نیز بدون تأیید صریح مدیر سامانه تغییر نخواهد کرد.</p>
+    <p>قالب ثابت بیمه‌گر (ستون‌های A تا AF). ردیف‌های معتبر پس از تأیید ثبت می‌شوند و ردیف‌های خطادار جدا می‌مانند تا پس از اصلاح دوباره بارگذاری شوند. اطلاعات اشخاص موجود نیز بدون تأیید صریح مدیر سامانه تغییر نخواهد کرد.</p>
   {% elif profile_code == "claims" %}
     <p>قالب ثابت ۱۵ ستونی خسارت؛ هر ردیف یک قلم هزینه است و تکرار شماره پرونده مجاز است. ردیف‌های معتبر پس از تأیید ثبت می‌شوند.</p>
   {% elif profile_code == "people_roster" %}
@@ -101,6 +101,12 @@
   </div>
 
   <div class="action-row">
+    {% if can_discard_batch %}
+      <form method="post" action="{% url 'discard_insured_roster_batch' batch.pk %}" onsubmit="return confirm('فایل بارگذاری‌شده و پیش‌نمایش ثبت‌نشده آن حذف شود؟ سوابقی که قبلاً ثبت نهایی شده‌اند حذف نمی‌شوند.');">
+        {% csrf_token %}
+        <button class="btn danger" type="submit">حذف این فایل بارگذاری‌شده</button>
+      </form>
+    {% endif %}
     {% if batch.invalid_rows and batch.error_rows %}
       <a class="btn secondary" href="{% url 'import_batch_errors_export' batch.pk %}">دانلود اکسل ردیف‌های خطادار</a>
     {% endif %}
@@ -170,6 +176,12 @@
       {% if item.invalid_rows and item.error_rows %}
         <a class="btn secondary" href="{% url 'import_batch_errors_export' item.pk %}">دانلود اکسل ردیف‌های خطادار</a>
       {% endif %}
+      {% if item.can_discard %}
+        <form method="post" action="{% url 'discard_insured_roster_batch' item.pk %}" onsubmit="return confirm('فایل بارگذاری‌شده حذف شود؟');">
+          {% csrf_token %}
+          <button class="btn danger" type="submit">حذف فایل</button>
+        </form>
+      {% endif %}
       {% if item.can_confirm and item.valid_rows %}
         <form method="post" action="{% url 'profile_import_confirm' item.pk %}">
           {% csrf_token %}
@@ -181,5 +193,8 @@
     </article>
   {% endfor %}
 </section>
+{% endif %}
+{% if insured_roster %}
+  <p class="muted">فایل‌های تأییدنشده و ناموفق را می‌توان حذف کرد. عملیات ثبت نهایی‌شده و سوابق نسخه‌دار اشخاص برای حفظ تاریخچه و قابلیت حسابرسی قابل حذف نیستند.</p>
 {% endif %}
 {% endblock %}
