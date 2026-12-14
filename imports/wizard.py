@@ -120,7 +120,13 @@ def _parse_amount(value, row_number, field):
 
 
 def _staff(user):
-    return has_global_access(user) or has_role(user, RoleAssignment.Role.INSURANCE_SPECIALIST)
+    # Uploading is an operational task for the System Admin or an assigned
+    # specialist. The Department Head retains independent batch-review rights
+    # but does not act as a routine uploader.
+    return (
+        has_role(user, RoleAssignment.Role.SYSTEM_ADMIN)
+        or has_role(user, RoleAssignment.Role.INSURANCE_SPECIALIST)
+    )
 
 
 def _profile_allowed(user, code):
@@ -128,10 +134,12 @@ def _profile_allowed(user, code):
         return has_role(user, RoleAssignment.Role.SYSTEM_ADMIN)
     if code == "claims":
         # The fixed source workbook identifies the patient and source agency,
-        # but does not identify a contracted insurer. Restrict its import to
-        # global staff or specialists explicitly assigned to health.
+        # but does not identify a contracted insurer. Restrict upload to the
+        # System Admin or a specialist explicitly assigned to health. The Head
+        # may independently review eligible batches through the confirmation
+        # endpoint, without receiving routine upload privileges.
         return (
-            has_global_access(user)
+            has_role(user, RoleAssignment.Role.SYSTEM_ADMIN)
             or has_role(user, RoleAssignment.Role.INSURANCE_SPECIALIST, line_code="health")
         )
     if code == "contracts":
