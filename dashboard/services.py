@@ -78,8 +78,11 @@ def management_kpis(user) -> dict:
 
     monthly_trend = list(monthly_map.values())
     max_monthly_count = max((row["count"] for row in monthly_trend), default=0)
+    max_monthly_payable = max((row["payable"] for row in monthly_trend), default=Decimal("0"))
     for row in monthly_trend:
         row["bar_percent"] = round((row["count"] / max_monthly_count) * 100) if max_monthly_count else 0
+        row["payable_percent"] = round((row["payable"] / max_monthly_payable) * 100) if max_monthly_payable else 0
+        row["paid_percent"] = round((row["paid"] / max_monthly_payable) * 100) if max_monthly_payable else 0
 
     return {
         "insured_count": people.count(),
@@ -88,6 +91,9 @@ def management_kpis(user) -> dict:
         "paid_claim_count": paid_claims,
         "payable_amount": payable,
         "paid_amount": paid,
+        "outstanding_amount": max(Decimal("0"), payable - paid),
+        "average_claim_amount": (payable / total_claims) if total_claims else Decimal("0"),
+        "paid_claim_ratio": round((paid_claims / total_claims) * 100, 1) if total_claims else 0,
         "payment_rate": round(payment_rate, 1),
         "request_count": requests.count(),
         "open_request_count": open_requests.count(),
