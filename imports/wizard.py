@@ -3321,12 +3321,121 @@ def _process_contracts_batch(batch, reviewer):
 def profile_import_confirm(request, batch_id):
     if request.method != "POST":
         raise PermissionDenied
-    batch = get_object_or_404(ImportBatch.objects.select_related("uploaded_by"), pk=batch_id)
+    batch = get_object_or_404(
+        ImportBatch.objects.select_related("uploaded_by"), pk=batch_id
+    )
     profile = batch.source_type
     if profile not in PROFILES or not _can_review_batch(request.user, batch):
         raise PermissionDenied
     if batch.uploaded_by_id == request.user.pk and profile != "insured_roster":
         raise PermissionDenied("بارگذار فایل اجازه تأیید نهایی همان فایل را ندارد.")
+
+    if profile == "insured_roster":
+        try:
+            with transaction.atomic():
+                batch = get_object_or_404(
+                    ImportBatch.objects.select_for_update(),
+                    pk=batch_id,
+                    status__in=[
+                        ImportBatch.Status.VALIDATED,
+                        ImportBatch.Status.PROCESSING,
+                    ],
+                )
+                if batch.status == ImportBatch.Status.VALIDATED:
+                    if (
+                        not isinstance(batch.preview_data, list)
+                        or len(batch.preview_data) != batch.valid_rows
+                        or not batch.preview_data
+                    ):
+                        raise PermissionDenied("پیش‌نمایش این فایل معتبر یا قابل ثبت نیست.")
+                    batch.status = ImportBatch.Status.PROCESSING
+                    batch.processing_phase = "primary"
+                    batch.processing_cursor = 0
+                    batch.processing_completed_rows = 0
+                    batch.review_note = request.POST.get(
+                        "review_note", batch.review_note
+                    ).strip()[:4000]
+                    batch.save(update_fields=[
+                        "status", "processing_phase", "processing_cursor",
+                        "processing_completed_rows", "review_note",
+                    ])
+
+                finished = _process_insured_roster_batch_chunk(
+                    batch, request.user, request.POST
+                )
+                if finished:
+                    batch.status = (
+                        ImportBatch.Status.PROCESSED
+                        if batch.valid_rows else ImportBatch.Status.FAILED
+                    )
+                    batch.reviewed_by = request.user
+                    batch.reviewed_at = timezone.now()
+                    batch.preview_data = []
+                    batch.processing_phase = ""
+                    batch.processing_cursor = 0
+                    batch.save(update_fields=[
+                        "status", "reviewed_by", "reviewed_at", "preview_data",
+                        "processing_phase", "processing_cursor",
+                        "processing_completed_rows", "valid_rows",
+                        "invalid_rows", "error_rows", "result_report",
+                    ])
+                    record_event(
+                        actor=request.user,
+                        action="excel_import_batch_confirmed",
+                        obj=batch,
+                        summary=(
+                            f"ثبت فهرست بیمه‌شدگان با {batch.valid_rows} ردیف موفق "
+                            f"و {batch.invalid_rows} ردیف خطادار پایان یافت."
+                        ),
+                        after_data={
+                            "source_type": profile,
+                            "valid_rows": batch.valid_rows,
+                            "invalid_rows": batch.invalid_rows,
+                            "uploaded_by_id": batch.uploaded_by_id,
+                            "processing_completed_rows": batch.processing_completed_rows,
+                        },
+                        request=request,
+                    )
+        except (IntegrityError, ValidationError, ValueError, PermissionDenied) as exc:
+            messages.error(
+                request,
+                "این بخش از ثبت انجام نشد و در همان مرحله متوقف ماند؛ "
+                "می‌توانی با «ادامه ثبت» دوباره از همین نقطه تلاش کنی. "
+                f"شرح خطا: {exc}",
+            )
+            return redirect("profile_import", profile=profile)
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception(
+                "Unexpected failure while confirming insured roster batch %s",
+                batch_id,
+            )
+            messages.error(
+                request,
+                "خطای فنی در یکی از بسته‌های ثبت رخ داد. بخش‌های قبلی ثبت‌شده حفظ شده‌اند؛ "
+                "عملیات از آخرین نقطه امن قابل ادامه است. شناسه عملیات: "
+                f"{batch.batch_number}",
+            )
+            return redirect("profile_import", profile=profile)
+
+        if finished:
+            if batch.valid_rows:
+                messages.success(
+                    request,
+                    f"ثبت فهرست پایان یافت: {batch.valid_rows} ردیف ثبت شد و "
+                    f"{batch.invalid_rows} ردیف خطادار ثبت نشد.",
+                )
+            else:
+                messages.warning(
+                    request,
+                    f"هیچ ردیفی ثبت نشد؛ {batch.invalid_rows} ردیف برای اصلاح در فایل خطاها باقی ماند.",
+                )
+            return redirect("profile_import", profile=profile)
+
+        return redirect(
+            f"{reverse('profile_import', kwargs={'profile': profile})}?continue_batch={batch_id}"
+        )
+
     try:
         with transaction.atomic():
             batch = get_object_or_404(
@@ -3334,12 +3443,14 @@ def profile_import_confirm(request, batch_id):
                 pk=batch_id,
                 status=ImportBatch.Status.VALIDATED,
             )
-            if not isinstance(batch.preview_data, list) or len(batch.preview_data) != batch.valid_rows or not batch.preview_data:
+            if (
+                not isinstance(batch.preview_data, list)
+                or len(batch.preview_data) != batch.valid_rows
+                or not batch.preview_data
+            ):
                 raise PermissionDenied("پیش‌نمایش این فایل معتبر یا قابل ثبت نیست.")
             if profile == "people_roster":
                 _process_people_batch(batch, request.user)
-            elif profile == "insured_roster":
-                _process_insured_roster_batch(batch, request.user, request.POST)
             elif profile == "claims":
                 _process_claims_batch(batch, request.user, request)
             elif profile == "assets":
@@ -3351,18 +3462,12 @@ def profile_import_confirm(request, batch_id):
             batch.reviewed_at = timezone.now()
             batch.review_note = request.POST.get("review_note", "").strip()[:4000]
             batch.preview_data = []
-            update_fields = [
+            batch.error_rows = []
+            batch.result_report = ""
+            batch.save(update_fields=[
                 "status", "reviewed_by", "reviewed_at", "review_note",
-                "preview_data",
-            ]
-            # Keep rejected-row evidence available after successful partial
-            # roster processing so the administrator can download and correct
-            # only the rows that were not imported.
-            if profile != "insured_roster":
-                batch.error_rows = []
-                batch.result_report = ""
-                update_fields.extend(["error_rows", "result_report"])
-            batch.save(update_fields=update_fields)
+                "preview_data", "error_rows", "result_report",
+            ])
             record_event(
                 actor=request.user,
                 action="excel_import_batch_confirmed",
@@ -3380,8 +3485,6 @@ def profile_import_confirm(request, batch_id):
         messages.error(request, f"ثبت نهایی انجام نشد؛ هیچ ردیفی ثبت نشد: {exc}")
         return redirect("profile_import", profile=profile)
     except Exception:
-        # Keep unexpected persistence failures visible to operators while the
-        # surrounding atomic block rolls back every domain write.
         import logging
         logging.getLogger(__name__).exception(
             "Unexpected failure while confirming import batch %s (%s)",
@@ -3394,5 +3497,5 @@ def profile_import_confirm(request, batch_id):
             f"{batch.batch_number}",
         )
         return redirect("profile_import", profile=profile)
-    messages.success(request, f"ثبت نهایی انجام شد: {batch.valid_rows} ردیف؛ {batch.invalid_rows} ردیف دارای خطا وارد نشد.")
+    messages.success(request, f"ثبت نهایی انجام شد: {batch.valid_rows} ردیف.")
     return redirect("profile_import", profile=profile)
