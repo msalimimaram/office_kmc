@@ -2380,3 +2380,61 @@ class WorkflowDefinitionPublicationGovernanceTests(TestCase):
         self.assertFalse(definition.is_active)
 
 
+
+
+class WorkflowCatalogAccessTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username="workflow-catalog-admin",
+            password="StrongPass!123",
+            is_active=True,
+            must_change_password=False,
+        )
+        RoleAssignment.objects.create(
+            user=self.admin,
+            role=RoleAssignment.Role.SYSTEM_ADMIN,
+            reason="مدیر سامانه برای آزمون کاتالوگ",
+        )
+        self.head = User.objects.create_user(
+            username="workflow-catalog-head",
+            password="StrongPass!123",
+            is_active=True,
+            must_change_password=False,
+        )
+        RoleAssignment.objects.create(
+            user=self.head,
+            role=RoleAssignment.Role.DEPARTMENT_HEAD,
+            reason="رئیس اداره برای آزمون کاتالوگ",
+        )
+
+    def test_system_admin_can_review_catalog_but_not_approve_proposals(self):
+        client = Client()
+        client.force_login(self.admin)
+        response = client.get(reverse("workflow_catalog"))
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["is_system_admin"])
+        self.assertContains(response, "تعریف و تکمیل گردش‌کارها")
+
+    def test_department_head_can_review_catalog_and_governance(self):
+        client = Client()
+        client.force_login(self.head)
+        response = client.get(reverse("workflow_catalog"))
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["is_department_head"])
+        self.assertContains(response, "میز تأیید و انتشار")
+
+    def test_ordinary_insured_cannot_view_workflow_catalog(self):
+        user = User.objects.create_user(
+            username="workflow-catalog-insured",
+            password="StrongPass!123",
+            must_change_password=False,
+        )
+        RoleAssignment.objects.create(
+            user=user,
+            role=RoleAssignment.Role.INSURED_PERSON,
+            reason="بیمه‌شده برای آزمون عدم دسترسی",
+        )
+        client = Client()
+        client.force_login(user)
+        response = client.get(reverse("workflow_catalog"))
+        self.assertEqual(response.status_code, 403)
