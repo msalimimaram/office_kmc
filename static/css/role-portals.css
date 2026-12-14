@@ -47,3 +47,134 @@
 .governance-panel>.quick-grid{margin-top:16px}
 @media(max-width:720px){.monthly-finance-chart{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:22px}.monthly-finance-values{font-size:7px}}
 @media(max-width:420px){.monthly-finance-chart{gap:8px}.monthly-finance-bars{height:120px}.monthly-finance-values{white-space:normal;text-align:center}}
+
+/* 2026 portal redesign: five distinct information architectures, not just accent colors. */
+.role-office{background:#eef3f8}
+.role-office .app-sidebar{background:linear-gradient(180deg,#10243b 0%,#183b5c 55%,#1b4d70 100%);border-left:4px solid #2c83b8}
+.role-office .sidebar-brand{padding-bottom:24px}
+.role-office .brand-mark{background:linear-gradient(145deg,#e5f4ff,#9dc9e8);color:#17466b;border-radius:12px}
+.role-office .app-topbar{background:#fff;border-bottom:1px solid #d8e4ef}
+.role-office .app-page{max-width:1680px}
+.role-office .hero{border-radius:8px 24px 8px 24px;background:linear-gradient(110deg,#12304b,#1d5b82 66%,#2d86ae);position:relative;overflow:hidden}
+.role-office .hero:after{content:"";position:absolute;left:-42px;top:-80px;width:260px;height:260px;border:1px solid #ffffff30;border-radius:50%;box-shadow:0 0 0 28px #ffffff0d,0 0 0 58px #ffffff08}
+.role-office .panel{border-radius:12px;border:1px solid #dce6ef}
+.role-office .quick-card{border-radius:10px}
+.role-office .section-heading{border-right:3px solid #2d82b2;padding-right:12px}
+
+.role-company-rep{background:#edf6f3}
+.role-company-rep .app-shell{grid-template-columns:286px minmax(0,1fr);gap:0}
+.role-company-rep .app-sidebar{background:linear-gradient(165deg,#0c3b3a 0%,#12625e 60%,#16847a 100%);border-left:0;box-shadow:8px 0 35px #0b51401a}
+.role-company-rep .sidebar-brand{padding:24px 14px 26px;border-bottom:1px solid #ffffff20}
+.role-company-rep .brand-mark{border-radius:16px;transform:rotate(-5deg)}
+.role-company-rep .sidebar-user{margin:18px 0;background:#ffffff12;border:1px solid #ffffff1a;border-radius:16px;padding:13px}
+.role-company-rep .sidebar-link{border-radius:11px;margin:3px 0}
+.role-company-rep .sidebar-link:hover{background:#ffffff18}
+.role-company-rep .sidebar-link[aria-current="page"]{background:#ffffff20;box-shadow:inset -3px 0 #80e0cb}
+.role-company-rep .app-main{background:linear-gradient(180deg,#f5fbf9,#edf6f3 420px)}
+.role-company-rep .app-topbar{background:#ffffffd9;border-bottom:1px solid #d7eae4;min-height:86px}
+.role-company-rep .topbar-kicker{color:#38857b}
+.role-company-rep .app-page{max-width:1540px;padding-top:26px}
+.role-company-rep .hero{border-radius:24px 8px 24px 8px;padding:34px 38px;background:linear-gradient(115deg,#103f3e,#13736b 62%,#25a18c);position:relative;overflow:hidden}
+.role-company-rep .hero:before{content:"";position:absolute;left:7%;top:-105px;width:290px;height:290px;border:1px solid #ffffff36;border-radius:50%;box-shadow:0 0 0 25px #ffffff0c,0 0 0 55px #ffffff08}
+.role-company-rep .management-kpi{border:1px solid #d7e9e4;border-radius:18px;box-shadow:0 8px 24px #154e3b0d;background:linear-gradient(145deg,#fff,#f7fcfa)}
+.role-company-rep .quick-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.role-company-rep .quick-card{border-radius:18px;border:1px solid #d8eae4;box-shadow:0 5px 18px #1b6b5c0b;padding:22px;min-height:164px}
+.role-company-rep .quick-icon{width:46px;height:46px;border-radius:14px}
+.role-company-rep .panel{border:1px solid #d9e9e3;border-radius:20px;box-shadow:0 8px 24px #164e3a0a}
+
+.role-insured{background:#f2f5fc}
+.role-insured .app-shell{display:block;min-height:100vh}
+.role-insured .app-sidebar{position:sticky;top:0;z-index:30;width:100%;height:auto;min-height:0;padding:12px clamp(14px,4vw,52px);display:grid;grid-template-columns:auto 1fr;align-items:center;gap:8px 24px;background:linear-gradient(105deg,#1e315d,#304f88 58%,#536eaa);box-shadow:0 8px 30px #1e315d25}
+.role-insured .sidebar-brand{padding:0;border:0}
+.role-insured .brand{gap:10px}
+.role-insured .brand-mark{width:42px;height:42px;border-radius:15px}
+.role-insured .brand-copy{font-size:13px}
+.role-insured .brand-copy small{color:#d4def5}
+.role-insured .sidebar-collapse,.role-insured .sidebar-user,.role-insured .sidebar-footer{display:none}
+.role-insured .sidebar-nav{grid-column:1/-1;display:flex;align-items:center;gap:7px;overflow-x:auto;padding:5px 0 2px;scrollbar-width:thin}
+.role-insured .sidebar-section-label{display:none}
+.role-insured .sidebar-link{flex:0 0 auto;border:1px solid #ffffff20;background:#ffffff0d;border-radius:999px;padding:8px 13px;gap:7px;font-size:11px}
+.role-insured .sidebar-link:hover,.role-insured .sidebar-link[aria-current="page"]{background:#ffffff25;box-shadow:none}
+.role-insured .sidebar-icon{font-size:14px}
+.role-insured .app-main{max-width:1320px;margin:0 auto;padding:0 clamp(12px,3vw,36px);background:transparent}
+.role-insured .app-topbar{position:relative;margin:18px 0 0;padding:10px 0;min-height:58px;background:transparent;border:0;backdrop-filter:none}
+.role-insured .topbar-kicker{color:#687da9}
+.role-insured .app-page{padding:14px 0 48px}
+.role-insured .hero{border-radius:28px;background:linear-gradient(115deg,#1c2e59,#344f89 62%,#6078b4);padding:34px 36px;box-shadow:0 18px 40px #344f8926;position:relative;overflow:hidden}
+.role-insured .hero:after{content:"";position:absolute;left:4%;top:-130px;width:310px;height:310px;border-radius:50%;border:1px solid #ffffff38;box-shadow:0 0 0 32px #ffffff0b,0 0 0 66px #ffffff08}
+.role-insured .insured-visuals{grid-template-columns:1.4fr 1fr 1fr;margin:22px 0}
+.role-insured .insured-card{border:1px solid #e0e7f5;border-radius:22px;box-shadow:0 10px 30px #253d7010;padding:23px}
+.role-insured .insured-primary{background:linear-gradient(125deg,#fff,#edf2ff)}
+.role-insured .insured-ring{width:92px;height:92px}
+.role-insured .quick-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.role-insured .quick-card{border:1px solid #e0e7f5;border-radius:20px;padding:20px;box-shadow:0 8px 22px #253d700d;min-height:150px}
+.role-insured .quick-icon{width:44px;height:44px;border-radius:15px}
+.role-insured .panel{border:1px solid #e0e7f5;border-radius:22px;box-shadow:0 8px 26px #253d700b}
+.role-insured .app-footer{border:0;color:#7887a7}
+
+.role-department-head{background:#f1f0eb}
+.role-department-head .app-shell{grid-template-columns:292px minmax(0,1fr)}
+.role-department-head .app-sidebar{background:linear-gradient(180deg,#242d35,#313d46 68%,#3d484b);border-left:5px solid #c49a50}
+.role-department-head .sidebar-brand{padding:25px 14px;border-bottom:1px solid #ffffff18}
+.role-department-head .brand-mark{border-radius:7px;background:linear-gradient(145deg,#fff0ca,#d8b36c);color:#4c3a20}
+.role-department-head .sidebar-user{background:#ffffff0d;border:1px solid #ffffff16;border-radius:8px;padding:14px}
+.role-department-head .sidebar-link{border-radius:7px}
+.role-department-head .sidebar-link[aria-current="page"]{background:#ffffff15;box-shadow:inset -4px 0 #d5ad68}
+.role-department-head .app-main{background:#f4f2ed}
+.role-department-head .app-topbar{background:#fffdfa;border-bottom:1px solid #e4ddce;min-height:86px}
+.role-department-head .topbar-kicker{color:#9a753a;letter-spacing:1px}
+.role-department-head .app-page{max-width:1800px;padding-top:25px}
+.role-department-head .hero{border-radius:5px 22px 5px 22px;background:linear-gradient(110deg,#292f33,#5d4a30 66%,#98723c);padding:32px 38px;position:relative;overflow:hidden}
+.role-department-head .hero:after{content:"";position:absolute;left:4%;top:-135px;width:320px;height:320px;border:1px solid #ffffff35;transform:rotate(45deg);box-shadow:0 0 0 24px #ffffff09,0 0 0 52px #ffffff06}
+.role-department-head .management-kpi-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.role-department-head .management-kpi{background:linear-gradient(145deg,#fff,#fbf8f0);border:1px solid #e6dfd1;border-radius:8px 18px 8px 18px;padding:21px}
+.role-department-head .management-grid{grid-template-columns:1.2fr 1fr;gap:20px}
+.role-department-head .panel{border:1px solid #e4ded2;border-radius:8px 18px 8px 18px;box-shadow:0 10px 28px #51442b0a}
+.role-department-head .quick-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.role-department-head .quick-card{border-radius:8px 16px 8px 16px;border:1px solid #e7dfcf;padding:20px;min-height:145px}
+.role-department-head .quick-icon{border-radius:8px;background:#f5ead4;color:#8b682f}
+
+.role-system-admin{background:#f0eff8}
+.role-system-admin .app-shell{grid-template-columns:300px minmax(0,1fr)}
+.role-system-admin .app-sidebar{background:linear-gradient(180deg,#1e1d37,#302b58 58%,#423b70);border-left:5px solid #9285d2}
+.role-system-admin .sidebar-brand{padding:26px 14px;border-bottom:1px solid #ffffff20}
+.role-system-admin .brand-mark{border-radius:13px;background:linear-gradient(145deg,#f0eaff,#bfb1ed);color:#41366f;box-shadow:0 7px 20px #17142f40}
+.role-system-admin .sidebar-user{background:#ffffff10;border:1px solid #ffffff20;border-radius:15px;padding:14px}
+.role-system-admin .sidebar-link{border-radius:10px}
+.role-system-admin .sidebar-link[aria-current="page"]{background:#a69ae52b;box-shadow:inset -4px 0 #b4a8f2}
+.role-system-admin .app-main{background:linear-gradient(180deg,#f6f5fb,#efedf8)}
+.role-system-admin .app-topbar{background:#fff;border-bottom:2px solid #d9d3f0;min-height:84px}
+.role-system-admin .topbar-kicker{color:#7568b3;letter-spacing:.7px}
+.role-system-admin .app-page{max-width:1840px;padding-top:25px}
+.role-system-admin .hero{border-radius:20px;background:linear-gradient(112deg,#201e3e,#423c75 65%,#7469ad);padding:34px 40px;position:relative;overflow:hidden;box-shadow:0 18px 40px #39315f28}
+.role-system-admin .hero:before{content:"";position:absolute;left:6%;top:-140px;width:330px;height:330px;border:1px solid #ffffff38;border-radius:26%;transform:rotate(35deg);box-shadow:0 0 0 28px #ffffff0a,0 0 0 58px #ffffff06}
+.role-system-admin .management-kpi-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:15px}
+.role-system-admin .management-kpi{background:linear-gradient(145deg,#fff,#f8f6ff);border:1px solid #e0dcf0;border-radius:16px;padding:21px;box-shadow:0 10px 28px #322b5e0b}
+.role-system-admin .management-grid{grid-template-columns:1fr 1fr;gap:18px}
+.role-system-admin .panel{border:1px solid #e0dcf0;border-radius:18px;box-shadow:0 10px 28px #322b5e0b}
+.role-system-admin .quick-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.role-system-admin .quick-card{border:1px solid #e0dcf0;border-radius:15px;padding:19px;min-height:155px}
+.role-system-admin .quick-icon{border-radius:12px;background:#efecfb;color:#6253a2}
+.role-system-admin .governance-panel{background:linear-gradient(145deg,#fff,#f7f5ff);border-top:4px solid #7568b3}
+
+@media(max-width:1100px){
+ .role-company-rep .quick-grid,.role-insured .quick-grid,.role-department-head .quick-grid,.role-system-admin .quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .role-department-head .management-kpi-grid,.role-system-admin .management-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:760px){
+ .role-insured .app-sidebar{padding:10px 12px;grid-template-columns:1fr}
+ .role-insured .sidebar-brand{justify-content:center}
+ .role-insured .sidebar-nav{grid-column:1;gap:5px}
+ .role-insured .sidebar-link{padding:7px 11px;font-size:10px}
+ .role-insured .app-main{padding:0 12px}
+ .role-insured .app-topbar{margin-top:8px}
+ .role-insured .hero,.role-company-rep .hero,.role-department-head .hero,.role-system-admin .hero{padding:25px 22px}
+ .role-insured .insured-visuals{grid-template-columns:1fr}
+ .role-insured .insured-primary{grid-column:auto}
+ .role-company-rep .quick-grid,.role-insured .quick-grid,.role-department-head .quick-grid,.role-system-admin .quick-grid{grid-template-columns:1fr 1fr}
+ .role-department-head .management-kpi-grid,.role-system-admin .management-kpi-grid{grid-template-columns:1fr 1fr}
+}
+@media(max-width:460px){
+ .role-company-rep .quick-grid,.role-insured .quick-grid,.role-department-head .quick-grid,.role-system-admin .quick-grid{grid-template-columns:1fr}
+ .role-department-head .management-kpi-grid,.role-system-admin .management-kpi-grid{grid-template-columns:1fr 1fr}
+}
