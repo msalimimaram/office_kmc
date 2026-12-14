@@ -38,7 +38,8 @@
         <span class="avatar-mark" aria-hidden="true">{{ request.user.get_full_name|default:request.user.username|slice:":1" }}</span>
         <span class="sidebar-user-copy"><strong>{{ request.user.get_full_name|default:request.user.username }}</strong><small>{% if access.system_admin %}مدیر سامانه{% elif access.global %}رئیس اداره بیمه{% elif access.primary_position %}{{ access.primary_position }}{% elif access.company_rep %}نماینده شرکت{% elif access.insurer_rep %}نماینده بیمه‌گر{% elif access.insured %}بیمه‌شده{% else %}کاربر سامانه{% endif %}</small></span>
       </div>
-      <nav class="sidebar-nav">
+      <nav class="sidebar-nav" aria-label="بخش‌های قابل دسترس">
+        {% block sidebar_navigation %}
         <span class="sidebar-section-label">نمای کلی</span>
         <a class="sidebar-link" href="{% url 'dashboard' %}"><span class="sidebar-icon">⌂</span><span>داشبورد</span></a>
         {% if access.notifications %}<a class="sidebar-link" href="{% url 'notification_list' %}"><span class="sidebar-icon">♧</span><span>اعلان‌ها</span>{% if unread_notification_count %}<span class="sidebar-count">{{ unread_notification_count }}</span>{% endif %}</a>{% endif %}
@@ -70,6 +71,8 @@
         {% if access.correspondence %}<a class="sidebar-link" href="{% url 'correspondence_list' %}"><span class="sidebar-icon">✉</span><span>مکاتبات</span>{% endif %}
         {% if access.documents %}<a class="sidebar-link" href="{% url 'document_list' %}"><span class="sidebar-icon">▤</span><span>اسناد و بخشنامه‌ها</span></a>{% endif %}
         {% if access.leadership_titles %}<a class="sidebar-link" href="{% url 'company_leadership_titles' %}"><span class="sidebar-icon">♜</span><span>سمت‌های مدیریتی</span></a>{% endif %}
+
+        {% endblock %}
       </nav>
       <div class="sidebar-footer"><span class="sidebar-status-dot"></span><span>سامانه عملیاتی اداره بیمه</span></div>
     </aside>
