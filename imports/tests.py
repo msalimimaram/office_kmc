@@ -341,3 +341,71 @@ class AssetImportApprovalSnapshotTests(TestCase):
             WorkflowCase.objects.filter(object_id__in=[str(valuation.pk), str(period.pk)]).count(),
             2,
         )
+
+
+class ImportProfileAuthorizationTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username="import-profile-admin",
+            password="StrongPass!123",
+            must_change_password=False,
+        )
+        RoleAssignment.objects.create(
+            user=self.admin,
+            role=RoleAssignment.Role.SYSTEM_ADMIN,
+            reason="مدیر سامانه برای آزمون مجوز ورود اطلاعات",
+        )
+        self.head = User.objects.create_user(
+            username="import-profile-head",
+            password="StrongPass!123",
+            must_change_password=False,
+        )
+        RoleAssignment.objects.create(
+            user=self.head,
+            role=RoleAssignment.Role.DEPARTMENT_HEAD,
+            reason="رئیس اداره برای آزمون مجوز ورود اطلاعات",
+        )
+        self.specialist = User.objects.create_user(
+            username="import-profile-specialist",
+            password="StrongPass!123",
+            must_change_password=False,
+        )
+        RoleAssignment.objects.create(
+            user=self.specialist,
+            role=RoleAssignment.Role.INSURANCE_SPECIALIST,
+            line_code="health",
+            reason="کارشناس درمان برای آزمون مجوز ورود اطلاعات",
+        )
+        self.insurer_rep = User.objects.create_user(
+            username="import-profile-insurer",
+            password="StrongPass!123",
+            must_change_password=False,
+        )
+        RoleAssignment.objects.create(
+            user=self.insurer_rep,
+            role=RoleAssignment.Role.INSURER_REP,
+            insurer=Insurer.objects.create(name="بیمه‌گر آزمون مجوز ورود"),
+            reason="نماینده بیمه‌گر برای آزمون مجوز ورود اطلاعات",
+        )
+
+    def test_system_admin_and_specialist_can_upload_only_their_allowed_profiles(self):
+        from imports.wizard import _profile_allowed
+
+        self.assertTrue(_profile_allowed(self.admin, "insured_roster"))
+        self.assertTrue(_profile_allowed(self.admin, "claims"))
+        self.assertTrue(_profile_allowed(self.specialist, "claims"))
+        self.assertFalse(_profile_allowed(self.specialist, "insured_roster"))
+
+    def test_department_head_reviews_batches_but_does_not_upload_them(self):
+        from imports.wizard import _can_review, _profile_allowed
+
+        self.assertFalse(_profile_allowed(self.head, "claims"))
+        self.assertFalse(_profile_allowed(self.head, "contracts"))
+        self.assertTrue(_can_review(self.head, "claims"))
+
+    def test_insurer_representative_does_not_receive_import_center_access(self):
+        from imports.wizard import _profile_allowed
+
+        for profile in ("insured_roster", "claims", "contracts", "assets"):
+            with self.subTest(profile=profile):
+                self.assertFalse(_profile_allowed(self.insurer_rep, profile))
