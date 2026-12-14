@@ -8,6 +8,36 @@ from tasks.models import InternalTask
 
 
 
+class RolePortalTemplateSelectionTests(TestCase):
+    def test_each_primary_role_receives_its_own_portal_shell(self):
+        company = Company.objects.create(code="PORTAL-TEMPLATES", name="شرکت آزمون قالب‌ها")
+        scenarios = [
+            (RoleAssignment.Role.SYSTEM_ADMIN, "layouts/system_admin.html"),
+            (RoleAssignment.Role.DEPARTMENT_HEAD, "layouts/department_head.html"),
+            (RoleAssignment.Role.SUBSIDIARY_REP, "layouts/company_rep.html"),
+            (RoleAssignment.Role.INSURED_PERSON, "layouts/insured.html"),
+            (RoleAssignment.Role.INSURANCE_SPECIALIST, "layouts/office.html"),
+        ]
+        for index, (role, expected_layout) in enumerate(scenarios):
+            user = User.objects.create_user(
+                username=f"portal-template-{index}",
+                password="StrongPass!2026",
+                must_change_password=False,
+                company=company if role == RoleAssignment.Role.SUBSIDIARY_REP else None,
+            )
+            RoleAssignment.objects.create(
+                user=user,
+                role=role,
+                company=company if role == RoleAssignment.Role.SUBSIDIARY_REP else None,
+                reason="آزمون انتخاب پوسته متناسب با نقش",
+            )
+            client = Client()
+            client.force_login(user)
+            response = client.get(reverse("dashboard"))
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.context["base_layout"], expected_layout)
+
+
 class WorkflowDashboardQueueTests(TestCase):
     def setUp(self):
         from accounts.models import OrganizationalPosition, OrganizationalUnit
