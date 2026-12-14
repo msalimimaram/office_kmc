@@ -2274,7 +2274,9 @@ def profile_import(request, profile):
             ImportBatch.Status.FAILED,
         ],
         source_type=profile,
-    ).select_related("uploaded_by")
+    ).select_related("uploaded_by").defer(
+        "preview_data", "error_rows", "result_report",
+    )
     # Insured-roster imports are intentionally approved by a System Admin.
     # Since that administrator is commonly also the uploader, keep their
     # validated batches discoverable after the one-time upload result expires.
@@ -2803,7 +2805,7 @@ def _append_insured_roster_runtime_error(batch, row, exc):
     report_lines = batch.result_report.splitlines() if batch.result_report else []
     if len(report_lines) < 300:
         report_lines.append(message)
-    batch.result_report = "\\n".join(report_lines)
+    batch.result_report = "\n".join(report_lines)
 
 
 def _process_insured_roster_batch_chunk(batch, reviewer, post_data):
@@ -3372,6 +3374,12 @@ def profile_import_confirm(request, batch_id):
                 finished = _process_insured_roster_batch_chunk(
                     batch, request.user, request.POST
                 )
+                if not finished:
+                    batch.save(update_fields=[
+                        "processing_phase", "processing_cursor",
+                        "processing_completed_rows", "valid_rows",
+                        "invalid_rows", "error_rows", "result_report",
+                    ])
                 if finished:
                     batch.status = (
                         ImportBatch.Status.PROCESSED
