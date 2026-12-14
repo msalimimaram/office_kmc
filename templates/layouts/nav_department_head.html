@@ -1,6 +1,9 @@
 <span class="sidebar-section-label">مرکز راهبری</span>
 <a class="sidebar-link" href="{% url 'dashboard' %}"><span class="sidebar-icon">⌂</span><span>نمای مدیریتی</span></a>
 {% if access.notifications %}<a class="sidebar-link" href="{% url 'notification_list' %}"><span class="sidebar-icon">♧</span><span>اعلان‌ها</span></a>{% endif %}
+<span class="sidebar-section-label">حاکمیت گردش‌کارها</span>
+<a class="sidebar-link" href="{% url 'workflow_catalog' %}"><span class="sidebar-icon">▦</span><span>وضعیت کاتالوگ گردش‌کار</span></a>
+<a class="sidebar-link" href="{% url 'workflow_governance' %}"><span class="sidebar-icon">✓</span><span>تأیید و انتشار گردش‌کار</span></a>
 <span class="sidebar-section-label">نظارت و تصمیم</span>
 <a class="sidebar-link" href="{% url 'appointment_proposals' %}"><span class="sidebar-icon">✓</span><span>تأیید انتصاب‌ها</span></a>
 <a class="sidebar-link" href="{% url 'staff_performance_report' %}"><span class="sidebar-icon">▥</span><span>عملکرد کارشناسان</span></a>
