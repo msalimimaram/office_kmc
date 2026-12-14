@@ -2438,3 +2438,41 @@ class WorkflowCatalogAccessTests(TestCase):
         client.force_login(user)
         response = client.get(reverse("workflow_catalog"))
         self.assertEqual(response.status_code, 403)
+
+
+class OperationalWorkflowSeedAuditTests(TestCase):
+    def test_seeded_catalog_proposals_pass_domain_audit_before_head_approval(self):
+        from io import StringIO
+        from django.core.management import call_command
+
+        admin = User.objects.create_user(
+            username="workflow-seed-audit-admin",
+            password="StrongPass!123",
+            is_active=True,
+            must_change_password=False,
+        )
+        RoleAssignment.objects.create(
+            user=admin,
+            role=RoleAssignment.Role.SYSTEM_ADMIN,
+            reason="مدیر سامانه برای آزمون ساخت کاتالوگ",
+        )
+        call_command(
+            "seed_operational_workflows",
+            created_by=admin.pk,
+            commit_proposals=True,
+            stdout=StringIO(),
+        )
+        proposals = WorkflowDefinition.objects.filter(
+            description__contains="baseline-route-v4",
+            is_active=False,
+            published_at__isnull=True,
+            approved_by__isnull=True,
+        ).order_by("code")
+        self.assertEqual(proposals.count(), 19)
+        for proposal in proposals:
+            with self.subTest(workflow=proposal.code):
+                call_command(
+                    "audit_workflows",
+                    definition_id=proposal.pk,
+                    stdout=StringIO(),
+                )
