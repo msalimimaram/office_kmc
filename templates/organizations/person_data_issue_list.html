@@ -33,7 +33,7 @@
   {% for issue in issues %}
     <tr>
       <td><strong>{{ issue.person.first_name }} {{ issue.person.last_name }}</strong><small>{{ issue.person.national_id }}</small></td>
-      <td>{{ issue.person.company.name|default:"—" }}</td>
+      <td>{% if issue.person.company %}{{ issue.person.company.name }}{% else %}—{% endif %}</td>
       <td>{{ issue.get_field_name_display }}</td>
       <td>
         {% if issue.status == "assigned" %}<span class="status-badge status-warning">ارجاع‌شده</span>
@@ -42,17 +42,22 @@
       </td>
       <td>
         {% if issue.status == "resolved" %}
-          {{ issue.resolved_by.get_full_name|default:issue.resolved_by.username|default:"—" }}<small>{{ issue.resolved_at|date:"Y/m/d H:i" }}</small>
-        {% else %}
-          {{ issue.assigned_to.get_full_name|default:issue.assigned_to.username|default:"—" }}
-        {% endif %}
+          {% if issue.resolved_by %}
+            {{ issue.resolved_by.get_full_name|default:issue.resolved_by.username }}
+          {% else %}—{% endif %}
+          <small>{{ issue.resolved_at|date:"Y/m/d H:i" }}</small>
+        {% elif issue.assigned_to %}
+          {{ issue.assigned_to.get_full_name|default:issue.assigned_to.username }}
+        {% else %}—{% endif %}
       </td>
       <td>
         {% if issue.status != "resolved" %}
         <form method="post" action="{% url 'person_data_issue_assign' issue.pk %}" class="inline-form">
           {% csrf_token %}
-          {{ issue.assignment_form.assigned_to }}
-          <button class="button button-small" type="submit">{% if issue.assigned_to_id %}تغییر مسئول{% else %}ارجاع{% endif %}</button>
+          {% if issue.assignment_form %}
+            {{ issue.assignment_form.assigned_to }}
+            <button class="button button-small" type="submit">{% if issue.assigned_to_id %}تغییر مسئول{% else %}ارجاع{% endif %}</button>
+          {% else %}امکان ارجاع در وضعیت فعلی وجود ندارد.{% endif %}
         </form>
         {% else %}—{% endif %}
       </td>
