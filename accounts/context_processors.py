@@ -65,13 +65,26 @@ def access_flags(request):
                 user, session=request.session
             )
 
-    if has_role(user, RoleAssignment.Role.SYSTEM_ADMIN):
+    # A person may hold multiple simultaneous roles. Choose the portal by
+    # operational responsibility, not by whichever end-user role happens to
+    # be checked first. Specialist/insurer/unit-manager work must never be
+    # hidden behind the insured or company-representative portal.
+    is_system_admin = has_role(user, RoleAssignment.Role.SYSTEM_ADMIN)
+    is_department_head = has_role(user, RoleAssignment.Role.DEPARTMENT_HEAD)
+    is_company_rep = has_role(user, RoleAssignment.Role.SUBSIDIARY_REP)
+    is_insured = has_role(user, RoleAssignment.Role.INSURED_PERSON)
+    has_specialist_role = has_role(user, RoleAssignment.Role.INSURANCE_SPECIALIST)
+    has_insurer_role = has_role(user, RoleAssignment.Role.INSURER_REP)
+
+    if is_system_admin:
         base_layout = "layouts/system_admin.html"
-    elif has_role(user, RoleAssignment.Role.DEPARTMENT_HEAD):
+    elif is_department_head:
         base_layout = "layouts/department_head.html"
-    elif has_role(user, RoleAssignment.Role.SUBSIDIARY_REP):
+    elif has_specialist_role or has_insurer_role or unit_manager:
+        base_layout = "layouts/office.html"
+    elif is_company_rep:
         base_layout = "layouts/company_rep.html"
-    elif has_role(user, RoleAssignment.Role.INSURED_PERSON):
+    elif is_insured:
         base_layout = "layouts/insured.html"
     else:
         base_layout = "layouts/office.html"
