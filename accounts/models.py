@@ -823,6 +823,7 @@ class AppointmentProposal(models.Model):
     )
     review_note = models.TextField(blank=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)
+    bootstrap_approved_by_system_admin = models.BooleanField(default=False, help_text="فقط برای تعیین نخستین رئیس اداره در نبود رئیس فعال؛ با ثبت ممیزی مدیر سامانه.")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -940,7 +941,17 @@ class AppointmentProposal(models.Model):
             if not self.reviewed_by_id or not self.reviewed_at:
                 errors["reviewed_by"] = "برای پیشنهاد بررسی‌شده، بازبین و زمان بررسی الزامی است."
             if self.reviewed_by_id in {self.requested_by_id, self.user_id}:
-                errors["reviewed_by"] = "ثبت‌کننده یا صاحب انتصاب نمی‌تواند پیشنهاد را بررسی کند."
+                is_valid_initial_head_bootstrap = (
+                    self.bootstrap_approved_by_system_admin
+                    and self.position_id
+                    and self.position.code == "department-head"
+                    and self.reviewed_by_id == self.requested_by_id
+                    and self.requested_by.role_assignments.filter(
+                        role=RoleAssignment.Role.SYSTEM_ADMIN, is_active=True,
+                    ).exists()
+                )
+                if not is_valid_initial_head_bootstrap:
+                    errors["reviewed_by"] = "ثبت‌کننده یا صاحب انتصاب نمی‌تواند پیشنهاد را بررسی کند."
         if self.status == self.Status.REJECTED:
             if len((self.review_note or "").strip()) < 5:
                 errors["review_note"] = "برای رد پیشنهاد، ثبت دلیل حداقل پنج نویسه‌ای الزامی است."
