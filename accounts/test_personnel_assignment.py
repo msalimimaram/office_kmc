@@ -346,6 +346,43 @@ class PersonnelAssignmentViewTests(TestCase):
             reason="رئیس اداره بازبین پیشنهادهای آزمون",
         )
 
+    def test_system_admin_can_designate_first_department_head_with_audited_bootstrap_exception(self):
+        head_role = RoleAssignment.objects.get(
+            user=self.head, role=RoleAssignment.Role.DEPARTMENT_HEAD,
+        )
+        head_role.is_active = False
+        head_role.save(update_fields=["is_active"])
+        unit = OrganizationalUnit.objects.get(code="insurance-department")
+        position = OrganizationalPosition.objects.get(unit=unit, code="department-head")
+        response = self.client.post(
+            reverse("personnel_assignments"),
+            {
+                "action": "propose_assign",
+                "national_id": self.person.national_id,
+                "position": position.pk,
+                "line_code": "",
+                "valid_from": timezone.localdate().isoformat(),
+                "valid_until": "",
+                "reason": "تعیین نخستین رئیس اداره",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        proposal = AppointmentProposal.objects.get(
+            user__username=self.person.national_id,
+            position=position,
+        )
+        self.assertEqual(proposal.status, AppointmentProposal.Status.APPROVED)
+        self.assertTrue(proposal.bootstrap_approved_by_system_admin)
+        self.assertEqual(proposal.reviewed_by_id, self.admin.pk)
+        self.assertTrue(PositionAssignment.objects.filter(
+            user=proposal.user, position=position, approved_by=self.admin,
+            is_active=True,
+        ).exists())
+        self.assertTrue(RoleAssignment.objects.filter(
+            user=proposal.user, role=RoleAssignment.Role.DEPARTMENT_HEAD,
+            approved_by=self.admin, is_active=True,
+        ).exists())
+
     def test_system_admin_proposes_internal_position_and_department_head_approves_before_access(self):
         unit = OrganizationalUnit.objects.get(code="insurance-department")
         position = OrganizationalPosition.objects.get(unit=unit, code="health-supervisor")
