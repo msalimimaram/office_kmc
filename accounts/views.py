@@ -467,6 +467,8 @@ def _apply_appointment_proposal(proposal, reviewer, request):
                 exception_approved_by=proposal.exception_approved_by,
             )
 
+    if proposal.position_id and proposal.position.code == "department-head" and reviewer.pk == proposal.requested_by_id:
+        proposal.bootstrap_approved_by_system_admin = True
     proposal.status = AppointmentProposal.Status.APPROVED
     proposal.reviewed_by = reviewer
     proposal.reviewed_at = timezone.now()
