@@ -8,7 +8,7 @@
   <div class="form-grid">
     <div class="form-row"><label>{{ form.operation.label }}</label>{{ form.operation }}{% for e in form.operation.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>
     <div class="form-row"><label>{{ form.change_target.label }}</label>{{ form.change_target }}{% for e in form.change_target.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>
-    <div class="form-row"><label>{{ form.user.label }}</label>{{ form.user }}{% for e in form.user.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>
+    <div class="form-row"><label for="account-destination-search">{{ form.user.label }}</label><input id="account-destination-search" type="search" data-account-search-input="user" placeholder="جست‌وجو با نام، نام خانوادگی یا نام کاربری..." autocomplete="off"><small>ابتدا حساب موردنظر را جست‌وجو کنید، سپس از فهرست نتیجه را انتخاب کنید.</small>{{ form.user }}{% for e in form.user.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>
     <div class="form-row"><label>{{ form.company.label }}</label>{{ form.company }}{% for e in form.company.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>
     <div class="form-row"><label>{{ form.insurer.label }}</label>{{ form.insurer }}{% for e in form.insurer.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>
     <div class="form-row"><label>{{ form.line_code.label }}</label>{{ form.line_code }}<small>{{ form.line_code.help_text }}</small>{% for e in form.line_code.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>
