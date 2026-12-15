@@ -191,6 +191,10 @@ class RoleAppointmentProposalForm(forms.Form):
         self.fields["user"].queryset = User.objects.filter(
             is_active=True, is_superuser=False,
         ).order_by("last_name", "first_name", "username")
+        self.fields["user"].widget.attrs.update({
+            "data-account-search-select": "true",
+            "aria-label": "انتخاب حساب کاربری مقصد",
+        })
         self.fields["company"].queryset = Company.objects.filter(
             is_active=True,
         ).order_by("name")
