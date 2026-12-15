@@ -62,6 +62,18 @@
   document.addEventListener("keydown", function (event) {
     if (event.key === "Escape" && root.dataset.sidebarOpen === "true") setMobileSidebar(false);
   });
+  var accountSearch = document.querySelector("[data-account-search-input=\"user\"]");
+  var accountSelect = document.querySelector("[data-account-search-select=\"true\"]");
+  if (accountSearch && accountSelect) {
+    accountSearch.addEventListener("input", function () {
+      var query = accountSearch.value.trim().toLocaleLowerCase();
+      Array.prototype.forEach.call(accountSelect.options, function (option) {
+        if (!option.value) { option.hidden = false; return; }
+        option.hidden = !!query && option.text.toLocaleLowerCase().indexOf(query) === -1;
+      });
+      if (accountSelect.selectedOptions.length && accountSelect.selectedOptions[0].hidden) accountSelect.value = "";
+    });
+  }
   if (sidebar) {
     var currentPath = window.location.pathname.replace(/\/$/, "");
     sidebar.querySelectorAll("a.sidebar-link").forEach(function (link) {
