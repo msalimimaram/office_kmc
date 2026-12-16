@@ -23,6 +23,7 @@ PROJECT_APP_LABELS = {
 }
 READ_ONLY_MODEL_NAMES = {
     ("auditlog", "auditevent"),
+    ("insurance", "contractrevision"),
     ("documents", "documentversion"),
     ("documents", "documentaccessevent"),
     ("correspondence", "correspondenceevent"),
