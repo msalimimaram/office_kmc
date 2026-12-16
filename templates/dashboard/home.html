@@ -2,8 +2,8 @@
 {% block title %}داشبورد | اداره بیمه{% endblock %}
 {% block content %}
 <section class="hero">
-  <div><p class="eyebrow">نمای کلی سامانه</p><h1>سلام، {{ request.user.first_name|default:request.user.username }}</h1><p>{% if is_employee_dashboard %}درخواست‌ها و اطلاعات بیمه‌ای مربوط به شما و افراد تحت تکفلتان.{% elif is_system_admin %}مدیریت فنی سامانه، تنظیمات، حساب‌ها و نظارت بر صحت داده‌ها.{% elif is_department_head %}راهبری عملیات اداره بیمه، نظارت بر رسیدگی‌ها و تصمیم‌های مدیریتی.{% elif is_unit_manager %}مدیریت وظایف و مکاتبات در محدودهٔ سمت و واحد سازمانی شما.{% else %}خلاصه‌ای از اطلاعات و پیگیری‌های مجاز برای نقش شما.{% endif %}</p></div>
-  <div class="hero-badge"><span class="pulse"></span>{% if is_employee_dashboard %}پنل بیمه‌شده{% elif is_company_rep_dashboard %}پرتال نماینده شرکت{% elif is_system_admin %}مدیریت فنی سامانه{% elif is_department_head %}مرکز راهبری اداره بیمه{% elif is_unit_manager %}پنل مدیریت واحد{% else %}پنل سازمانی{% endif %}</div>
+  <div><p class="eyebrow">نمای کلی سامانه</p><h1>سلام، {{ request.user.first_name|default:request.user.username }}</h1><p>{% if is_employee_dashboard %}درخواست‌ها و اطلاعات بیمه‌ای مربوط به شما و افراد تحت تکفلتان.{% elif is_system_admin %}مدیریت فنی سامانه، تنظیمات، حساب‌ها و نظارت بر صحت داده‌ها.{% elif is_department_head %}راهبری عملیات اداره بیمه، نظارت بر رسیدگی‌ها و تصمیم‌های مدیریتی.{% elif is_unit_manager %}مدیریت وظایف و مکاتبات در محدودهٔ سمت و واحد سازمانی شما.{% elif is_specialist_dashboard %}کارتابل رسیدگی، وظایف تخصصی و پیگیری اطلاعات بیمه‌ای در محدوده مسئولیت شما.{% elif is_insurer_rep_dashboard %}پرونده‌های ارجاع‌شده از اداره بیمه، پاسخ‌گویی و پیگیری وضعیت خدمات بیمه‌گر.{% else %}خلاصه‌ای از اطلاعات و پیگیری‌های مجاز برای نقش شما.{% endif %}</p></div>
+  <div class="hero-badge"><span class="pulse"></span>{% if is_employee_dashboard %}پنل بیمه‌شده{% elif is_company_rep_dashboard %}پرتال نماینده شرکت{% elif is_system_admin %}مدیریت فنی سامانه{% elif is_department_head %}مرکز راهبری اداره بیمه{% elif is_unit_manager %}پنل مدیریت واحد{% elif is_specialist_dashboard %}میز تخصصی کارشناس{% elif is_insurer_rep_dashboard %}درگاه نماینده بیمه‌گر{% else %}پنل سازمانی{% endif %}</div>
 </section>
 
 {% if is_unit_manager and not is_management %}
@@ -54,6 +54,38 @@
     <a class="quick-card" href="{% url 'report_list' %}"><span class="quick-icon">▤</span><strong>گزارش‌های مدیریتی</strong><p>تحلیل درخواست‌ها، خسارت‌ها و روندها</p><span class="arrow">←</span></a>
     <a class="quick-card" href="{% url 'workflow_catalog' %}"><span class="quick-icon">▦</span><strong>کاتالوگ گردش‌کارها</strong><p>مشاهده وضعیت تکمیل و انتشار فرآیندها</p><span class="arrow">←</span></a>
     <a class="quick-card" href="{% url 'workflow_governance' %}"><span class="quick-icon">✓</span><strong>تأیید گردش‌کارها</strong><p>تعیین مهلت مصوب و انتشار نسخه‌های معتبر</p><span class="arrow">←</span></a>
+  </div>
+</section>
+{% endif %}
+
+{% if is_specialist_dashboard %}
+<section class="panel role-workspace specialist-workspace">
+  <div class="section-heading">
+    <div><p class="eyebrow">میز تخصصی رسیدگی</p><h2>ابزارهای اصلی کارشناس</h2></div>
+    <span class="status">فضای عملیاتی</span>
+  </div>
+  <div class="quick-grid">
+    {% if access.workflow %}<a class="quick-card" href="{% url 'workflow_case_list' %}"><span class="quick-icon">↗</span><strong>کارتابل رسیدگی</strong><p>پرونده‌های ارجاع‌شده، مسئولیت جاری و مهلت اقدام</p><span class="arrow">←</span></a>{% endif %}
+    {% if access.tasks %}<a class="quick-card" href="{% url 'task_list' %}"><span class="quick-icon">☷</span><strong>وظایف کارشناسی</strong><p>کارهای فعال، اولویت‌ها و مهلت‌های پیگیری</p><span class="arrow">←</span></a>{% endif %}
+    {% if access.people %}<a class="quick-card" href="{% url 'people_list' %}"><span class="quick-icon">♙</span><strong>اطلاعات بیمه‌شدگان</strong><p>جست‌وجو و بررسی اطلاعات در محدوده مجاز</p><span class="arrow">←</span></a>{% endif %}
+    {% if access.imports %}<a class="quick-card" href="{% url 'claim_import' %}"><span class="quick-icon">⇧</span><strong>ورود اطلاعات</strong><p>مدیریت بارگذاری و کنترل فایل‌های اطلاعاتی</p><span class="arrow">←</span></a>{% endif %}
+    {% if access.reports %}<a class="quick-card" href="{% url 'report_list' %}"><span class="quick-icon">▥</span><strong>گزارش‌های تخصصی</strong><p>گزارش‌گیری از داده‌های قابل دسترس</p><span class="arrow">←</span></a>{% endif %}
+  </div>
+</section>
+{% endif %}
+
+{% if is_insurer_rep_dashboard %}
+<section class="panel role-workspace insurer-workspace">
+  <div class="section-heading">
+    <div><p class="eyebrow">میز همکاری بیمه‌گر</p><h2>پرونده‌ها و ارتباطات جاری</h2></div>
+    <span class="status">درگاه تعامل سازمانی</span>
+  </div>
+  <div class="quick-grid">
+    {% if access.workflow %}<a class="quick-card" href="{% url 'workflow_case_list' %}"><span class="quick-icon">↗</span><strong>کارتابل ارجاع‌ها</strong><p>مشاهده پرونده‌های ارجاع‌شده و مرحله جاری</p><span class="arrow">←</span></a>{% endif %}
+    {% if access.claims %}<a class="quick-card" href="{% url 'claim_list' %}"><span class="quick-icon">◈</span><strong>پرونده‌های خسارت</strong><p>بررسی وضعیت پرونده‌ها در محدوده دسترسی</p><span class="arrow">←</span></a>{% endif %}
+    {% if access.requests %}<a class="quick-card" href="{% url 'request_list' %}"><span class="quick-icon">▤</span><strong>درخواست‌های بیمه‌ای</strong><p>پیگیری درخواست‌ها و پاسخ‌های ثبت‌شده</p><span class="arrow">←</span></a>{% endif %}
+    {% if access.contracts %}<a class="quick-card" href="{% url 'contract_list' %}"><span class="quick-icon">▣</span><strong>قراردادها و پوشش‌ها</strong><p>دسترسی به قراردادهای مرتبط و اطلاعات پوشش</p><span class="arrow">←</span></a>{% endif %}
+    {% if access.correspondence %}<a class="quick-card" href="{% url 'correspondence_list' %}"><span class="quick-icon">✉</span><strong>مکاتبات</strong><p>پیگیری ارتباطات رسمی با اداره بیمه</p><span class="arrow">←</span></a>{% endif %}
   </div>
 </section>
 {% endif %}
