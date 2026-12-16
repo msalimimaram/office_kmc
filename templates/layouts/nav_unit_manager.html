@@ -3,7 +3,6 @@
 {% if access.notifications %}<a class="sidebar-link" href="{% url 'notification_list' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-bell"></use></svg></span><span>اعلان‌ها</span>{% if unread_notification_count %}<span class="sidebar-count">{{ unread_notification_count }}</span>{% endif %}</a>{% endif %}
 <span class="sidebar-section-label">وظایف و پیگیری</span>
 {% if access.tasks %}<a class="sidebar-link" href="{% url 'task_list' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-tasks"></use></svg></span><span>وظایف واحد</span></a>{% endif %}
-{% if access.reports %}<a class="sidebar-link" href="{% url 'staff_performance_report' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-chart"></use></svg></span><span>گزارش عملکرد</span></a>{% endif %}
 {% if access.correspondence %}<a class="sidebar-link" href="{% url 'correspondence_list' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-mail"></use></svg></span><span>مکاتبات واحد</span></a>{% endif %}
 <span class="sidebar-section-label">اطلاع‌رسانی و منابع</span>
 <a class="sidebar-link" href="{% url 'announcement_list' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-document"></use></svg></span><span>اطلاعیه‌ها</span></a>
