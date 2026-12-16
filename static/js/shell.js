@@ -1,7 +1,6 @@
 (function () {
   "use strict";
   var root = document.documentElement;
-  var themeButton = document.querySelector("[data-theme-toggle]");
   var themeIcon = document.querySelector("[data-theme-icon]");
   var sidebarToggle = document.querySelector("[data-sidebar-toggle]");
   var sidebarCollapse = document.querySelector("[data-sidebar-collapse]");
@@ -11,29 +10,41 @@
   var themePreference = root.dataset.themePreference || "system";
   var systemTheme = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
   function setTheme(preference) {
+    if (["light", "dark", "system"].indexOf(preference) === -1) return;
     themePreference = preference;
     var effective = preference === "system" && systemTheme ? (systemTheme.matches ? "dark" : "light") : preference;
     root.dataset.themePreference = preference;
     root.dataset.theme = effective;
     if (themeIcon) themeIcon.textContent = preference === "system" ? "◐" : (effective === "dark" ? "☀" : "☾");
-    if (themeButton) {
-      var label = preference === "system" ? "تغییر حالت نمایش؛ فعلی: سیستم" : (effective === "dark" ? "فعال‌کردن حالت روشن" : "فعال‌کردن حالت تاریک");
-      themeButton.setAttribute("aria-label", label);
-      themeButton.title = preference === "system" ? "حالت نمایش: پیروی از تنظیم دستگاه" : label;
-    }
-  }
-  if (themeButton) {
-    setTheme(themePreference);
-    themeButton.addEventListener("click", function () {
-      var next = themePreference === "system" ? "dark" : (themePreference === "dark" ? "light" : "system");
-      setTheme(next);
-      try { localStorage.setItem("office-kmc-theme", next); } catch (_) {}
+    document.querySelectorAll("[data-theme-choice]").forEach(function (button) {
+      button.setAttribute("aria-pressed", button.dataset.themeChoice === preference ? "true" : "false");
     });
-    if (systemTheme) {
-      var onSystemThemeChange = function () { if (themePreference === "system") setTheme("system"); };
-      if (systemTheme.addEventListener) systemTheme.addEventListener("change", onSystemThemeChange);
-      else if (systemTheme.addListener) systemTheme.addListener(onSystemThemeChange);
-    }
+    try { localStorage.setItem("office-kmc-theme", preference); } catch (_) {}
+  }
+  function setAccent(accent) {
+    if (["role", "ocean", "teal", "violet", "amber", "rose"].indexOf(accent) === -1) return;
+    root.dataset.accent = accent;
+    document.querySelectorAll("[data-accent-choice]").forEach(function (button) {
+      button.setAttribute("aria-pressed", button.dataset.accentChoice === accent ? "true" : "false");
+    });
+    try { localStorage.setItem("office-kmc-accent", accent); } catch (_) {}
+  }
+  setTheme(themePreference);
+  setAccent(root.dataset.accent || "role");
+  document.querySelectorAll("[data-theme-choice]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      setTheme(button.dataset.themeChoice);
+    });
+  });
+  document.querySelectorAll("[data-accent-choice]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      setAccent(button.dataset.accentChoice);
+    });
+  });
+  if (systemTheme) {
+    var onSystemThemeChange = function () { if (themePreference === "system") setTheme("system"); };
+    if (systemTheme.addEventListener) systemTheme.addEventListener("change", onSystemThemeChange);
+    else if (systemTheme.addListener) systemTheme.addListener(onSystemThemeChange);
   }
 
   function setMobileSidebar(open) {
