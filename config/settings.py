@@ -176,3 +176,13 @@ if not DEBUG:
     SECURE_HSTS_SECONDS = int(os.getenv("DJANGO_HSTS_SECONDS", "31536000"))
     SECURE_HSTS_INCLUDE_SUBDOMAINS = os.getenv("DJANGO_HSTS_INCLUDE_SUBDOMAINS", "False").lower() == "true"
     SECURE_HSTS_PRELOAD = os.getenv("DJANGO_HSTS_PRELOAD", "False").lower() == "true"
+
+
+# Account recovery SMS delivery. In DEBUG without a provider key, codes are
+# emitted to the local development console only; production fails closed.
+ACCOUNT_RECOVERY_SMS_BACKEND = os.getenv(
+    "ACCOUNT_RECOVERY_SMS_BACKEND",
+    "accounts.sms.KavenegarSMSBackend",
+).strip()
+ACCOUNT_RECOVERY_SMS_API_KEY = os.getenv("ACCOUNT_RECOVERY_SMS_API_KEY", "").strip()
+ACCOUNT_RECOVERY_SMS_SENDER = os.getenv("ACCOUNT_RECOVERY_SMS_SENDER", "").strip()
