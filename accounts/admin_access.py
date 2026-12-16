@@ -8,7 +8,9 @@ from types import MethodType
 
 from django.apps import apps
 from django.contrib import admin
+from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import UserCreationForm
+from django import forms
 
 
 PROJECT_APP_LABELS = {
@@ -33,6 +35,12 @@ READ_ONLY_MODEL_NAMES = {
     ("organizations", "personchangerequest"),
     ("organizations", "personrelationship"),
 }
+
+
+class TechnicalUserCreationForm(UserCreationForm):
+    class Meta(UserCreationForm.Meta):
+        model = get_user_model()
+        fields = ("username", "first_name", "last_name", "email", "mobile", "national_id")
 
 
 def _technical_user(request):
@@ -134,7 +142,7 @@ def install_technical_superuser_admin_access():
 
             def user_form(self, request, obj=None, **kwargs):
                 if _technical_user(request) and obj is None:
-                    kwargs["form"] = UserCreationForm
+                    kwargs["form"] = TechnicalUserCreationForm
                 return original_form(request, obj, **kwargs)
 
             model_admin.get_form = MethodType(user_form, model_admin)
