@@ -1,22 +1,22 @@
 <span class="sidebar-section-label">مرکز کنترل</span>
-<a class="sidebar-link" href="{% url 'dashboard' %}"><span class="sidebar-icon">⌂</span><span>داشبورد مدیر سامانه</span></a>
-{% if access.notifications %}<a class="sidebar-link" href="{% url 'notification_list' %}"><span class="sidebar-icon">♧</span><span>اعلان‌ها</span></a>{% endif %}
+<a class="sidebar-link" href="{% url 'dashboard' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-dashboard"></use></svg></span><span>داشبورد مدیر سامانه</span></a>
+{% if access.notifications %}<a class="sidebar-link" href="{% url 'notification_list' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-bell"></use></svg></span><span>اعلان‌ها</span></a>{% endif %}
 <span class="sidebar-section-label">هویت و انتصاب</span>
-<a class="sidebar-link" href="{% url 'personnel_assignments' %}"><span class="sidebar-icon">♙</span><span>انتصاب سمت‌های داخلی</span></a>
-<a class="sidebar-link" href="{% url 'role_appointment_proposals' %}"><span class="sidebar-icon">⚙</span><span>انتصاب نقش‌های عملیاتی</span></a>
-<a class="sidebar-link" href="{% url 'person_data_issue_list' %}"><span class="sidebar-icon">!</span><span>نواقص اطلاعات</span></a>
+<a class="sidebar-link" href="{% url 'personnel_assignments' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-users"></use></svg></span><span>انتصاب سمت‌های داخلی</span></a>
+<a class="sidebar-link" href="{% url 'role_appointment_proposals' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-settings"></use></svg></span><span>انتصاب نقش‌های عملیاتی</span></a>
+<a class="sidebar-link" href="{% url 'person_data_issue_list' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-alert"></use></svg></span><span>نواقص اطلاعات</span></a>
 <span class="sidebar-section-label">حاکمیت گردش‌کارها</span>
-<a class="sidebar-link" href="{% url 'workflow_catalog' %}"><span class="sidebar-icon">▦</span><span>وضعیت کاتالوگ گردش‌کار</span></a>
-<a class="sidebar-link" href="{% url 'admin:workflow_workflowdefinition_changelist' %}"><span class="sidebar-icon">⚙</span><span>تعریف و تکمیل گردش‌کارها</span></a>
+<a class="sidebar-link" href="{% url 'workflow_catalog' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-grid"></use></svg></span><span>وضعیت کاتالوگ گردش‌کار</span></a>
+<a class="sidebar-link" href="{% url 'admin:workflow_workflowdefinition_changelist' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-settings"></use></svg></span><span>تعریف و تکمیل گردش‌کارها</span></a>
 <span class="sidebar-section-label">کنترل عملیات</span>
-<a class="sidebar-link" href="{% url 'workflow_case_list' %}"><span class="sidebar-icon">↗</span><span>پایش گردش‌کارها</span></a>
-{% if access.delegation_manage %}<a class="sidebar-link" href="{% url 'delegation_management' %}"><span class="sidebar-icon">⇄</span><span>مدیریت تفویض اختیار</span></a>{% endif %}
-<a class="sidebar-link" href="{% url 'staff_performance_report' %}"><span class="sidebar-icon">▥</span><span>گزارش عملکرد</span></a>
-<a class="sidebar-link" href="{% url 'report_list' %}"><span class="sidebar-icon">▤</span><span>گزارش‌های مدیریتی</span></a>
-{% if access.people %}<a class="sidebar-link" href="{% url 'people_list' %}"><span class="sidebar-icon">♙</span><span>فهرست بیمه‌شدگان</span></a>{% endif %}
-{% if access.claims %}<a class="sidebar-link" href="{% url 'claim_list' %}"><span class="sidebar-icon">◈</span><span>خسارت‌ها</span></a>{% endif %}
-{% if access.requests %}<a class="sidebar-link" href="{% url 'request_list' %}"><span class="sidebar-icon">▤</span><span>درخواست‌ها</span></a>{% endif %}
-{% if access.imports %}<a class="sidebar-link" href="{% url 'claim_import' %}"><span class="sidebar-icon">⇧</span><span>ورود اطلاعات</span></a>{% endif %}
+<a class="sidebar-link" href="{% url 'workflow_case_list' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-workflow"></use></svg></span><span>پایش گردش‌کارها</span></a>
+{% if access.delegation_manage %}<a class="sidebar-link" href="{% url 'delegation_management' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-switch"></use></svg></span><span>مدیریت تفویض اختیار</span></a>{% endif %}
+<a class="sidebar-link" href="{% url 'staff_performance_report' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-chart"></use></svg></span><span>گزارش عملکرد</span></a>
+<a class="sidebar-link" href="{% url 'report_list' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-document"></use></svg></span><span>گزارش‌های مدیریتی</span></a>
+{% if access.people %}<a class="sidebar-link" href="{% url 'people_list' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-users"></use></svg></span><span>فهرست بیمه‌شدگان</span></a>{% endif %}
+{% if access.claims %}<a class="sidebar-link" href="{% url 'claim_list' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-shield"></use></svg></span><span>خسارت‌ها</span></a>{% endif %}
+{% if access.requests %}<a class="sidebar-link" href="{% url 'request_list' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-document"></use></svg></span><span>درخواست‌ها</span></a>{% endif %}
+{% if access.imports %}<a class="sidebar-link" href="{% url 'claim_import' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-upload"></use></svg></span><span>ورود اطلاعات</span></a>{% endif %}
 <span class="sidebar-section-label">محتوا و ارتباطات</span>
-{% if access.documents %}<a class="sidebar-link" href="{% url 'document_list' %}"><span class="sidebar-icon">▧</span><span>اسناد</span></a>{% endif %}
-<a class="sidebar-link" href="{% url 'announcement_list' %}"><span class="sidebar-icon">▤</span><span>اطلاعیه‌ها</span></a>
+{% if access.documents %}<a class="sidebar-link" href="{% url 'document_list' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-book"></use></svg></span><span>اسناد</span></a>{% endif %}
+<a class="sidebar-link" href="{% url 'announcement_list' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-document"></use></svg></span><span>اطلاعیه‌ها</span></a>
