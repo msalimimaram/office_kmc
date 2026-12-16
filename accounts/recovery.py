@@ -94,7 +94,7 @@ def account_recovery(request):
         return _generic_start_response(request, national_id)
     ip_key = hashlib.sha256(ip.encode("utf-8")).hexdigest()
     if not cache.add(f"account-recovery:rate:ip:{ip_key}", 1, 15):
-        return _generic_start_response(request, error=True)
+        return _generic_start_response(request, national_id)
 
     user = User.objects.filter(is_active=True).filter(
         Q(national_id=national_id) | Q(username=national_id)
@@ -117,7 +117,7 @@ def account_recovery(request):
     try:
         send_sms(user.mobile, f"کد تأیید بازیابی حساب اداره بیمه: {code} - اعتبار ۱۰ دقیقه")
     except SMSDeliveryError:
-        return _generic_start_response(request, error=True)
+        return _generic_start_response(request, national_id)
     cache.set(_challenge_cache_key(national_id), challenge, CHALLENGE_TTL)
     request.session["account_recovery_national_id"] = national_id
     messages.success(request, "در صورت وجود حساب معتبر، کد تأیید به شماره ثبت‌شده ارسال شده است.")
