@@ -151,5 +151,10 @@
       try { path = new URL(link.href, window.location.origin).pathname.replace(/\/$/, ""); } catch (_) { return; }
       if (path && path === currentPath) link.setAttribute("aria-current", "page");
     });
+    var currentLink = sidebar.querySelector(".sidebar-link[aria-current='page']");
+    if (currentLink) {
+      var currentGroup = currentLink.closest(".nav-group");
+      if (currentGroup) currentGroup.open = true;
+    }
   }
 }());
