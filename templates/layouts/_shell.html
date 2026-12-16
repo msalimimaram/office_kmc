@@ -25,6 +25,7 @@
   <link rel="stylesheet" href="{% static 'css/shell.css' %}">
   {% block role_styles %}{% endblock %}
   <link rel="stylesheet" href="{% static 'css/design-system.css' %}?v=20261216-1">
+  <link rel="stylesheet" href="{% static 'css/portal-experience.css' %}?v=20261216-1">
 </head>
 <body class="{% block body_class %}role-office{% endblock %}">
   {% if request.user.is_authenticated %}
@@ -67,6 +68,7 @@
         <span class="avatar-mark" aria-hidden="true">{{ request.user.get_full_name|default:request.user.username|slice:":1" }}</span>
         <span class="sidebar-user-copy"><strong>{{ request.user.get_full_name|default:request.user.username }}</strong><small>{% if access.system_admin %}مدیر سامانه{% elif access.global %}رئیس اداره بیمه{% elif access.primary_position %}{{ access.primary_position }}{% elif access.company_rep %}نماینده شرکت{% elif access.insurer_rep %}نماینده بیمه‌گر{% elif access.insured %}بیمه‌شده{% else %}کاربر سامانه{% endif %}</small></span>
       </div>
+      <label class="sidebar-search" aria-label="جست‌وجو در منو"><input type="search" data-sidebar-search placeholder="جست‌وجو در بخش‌ها..." autocomplete="off"></label>
       <nav class="sidebar-nav" aria-label="بخش‌های قابل دسترس">
         {% block sidebar_navigation %}
         <span class="sidebar-section-label">نمای کلی</span>
@@ -103,7 +105,12 @@
 
         {% endblock %}
       </nav>
-      <div class="sidebar-footer"><span class="sidebar-status-dot"></span><span>سامانه عملیاتی اداره بیمه</span></div>
+      <div class="sidebar-quick-dock" aria-label="دسترسی‌های سریع">
+        <a href="{% url 'dashboard' %}"><b>⌂</b><span>خانه</span></a>
+        {% if access.workflow %}<a href="{% url 'workflow_case_list' %}"><b>↗</b><span>کارتابل</span></a>{% elif access.requests %}<a href="{% url 'request_list' %}"><b>▤</b><span>درخواست‌ها</span></a>{% endif %}
+        {% if access.notifications %}<a href="{% url 'notification_list' %}"><b>♧</b><span>اعلان‌ها</span></a>{% else %}<a href="{% url 'password_change' %}"><b>⚙</b><span>حساب من</span></a>{% endif %}
+      </div>
+      <div class="sidebar-footer"><span class="sidebar-status-dot"></span><span>فضای کاری امن · اداره بیمه</span></div>
     </aside>
 
     <div class="app-main">
