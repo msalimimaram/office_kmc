@@ -80,7 +80,11 @@ def access_flags(request):
         base_layout = "layouts/system_admin.html"
     elif is_department_head:
         base_layout = "layouts/department_head.html"
-    elif has_specialist_role or has_insurer_role or unit_manager:
+    elif has_specialist_role:
+        base_layout = "layouts/specialist.html"
+    elif has_insurer_role:
+        base_layout = "layouts/insurer_rep.html"
+    elif unit_manager:
         base_layout = "layouts/office.html"
     elif is_company_rep:
         base_layout = "layouts/company_rep.html"
