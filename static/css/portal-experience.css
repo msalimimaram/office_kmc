@@ -172,3 +172,16 @@ html[data-sidebar-collapsed="true"] .sidebar-footer{justify-content:center}
  .topbar-actions{gap:5px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important}}
+
+/* Additional operational roles receive their own workspace identity as well. */
+.role-specialist{--role-accent:#3b86b5;--role-accent-soft:#e7f2f9;--px-sidebar:#17334b}
+.role-specialist .app-main{background:radial-gradient(ellipse at 92% 0,rgba(68,151,195,.12),transparent 35%),var(--px-bg)}
+.role-specialist .hero{border-radius:24px 24px 8px 24px;background:linear-gradient(112deg,#183c59,#286f96 62%,#55a3ba)}
+.role-specialist .sidebar-portal-id{border-right:3px solid #61b1d1}
+.role-specialist .management-kpi{border-bottom:3px solid color-mix(in srgb,var(--role-accent) 48%,transparent)}
+.role-insurer-rep{--role-accent:#c07a42;--role-accent-soft:#fbefe4;--px-sidebar:#3b2b25}
+.role-insurer-rep .app-main{background:radial-gradient(ellipse at 8% 0,rgba(204,137,83,.12),transparent 34%),var(--px-bg)}
+.role-insurer-rep .hero{border-radius:8px 28px 8px 28px;background:linear-gradient(112deg,#4a3027,#875338 60%,#c18a57)}
+.role-insurer-rep .sidebar-brand .brand-mark{background:linear-gradient(145deg,#fff1df,#e8bd91);color:#67402a}
+.role-insurer-rep .sidebar-portal-id{border-right:3px solid #d59b67;border-radius:8px 17px 8px 17px}
+.role-insurer-rep .quick-card{border-radius:8px 19px 8px 19px}
