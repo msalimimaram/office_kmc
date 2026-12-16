@@ -342,3 +342,24 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
   html { scroll-behavior:auto; }
   *,*::before,*::after { animation-duration:.01ms!important;transition-duration:.01ms!important; }
 }
+
+/* Individual identity plaque makes each portal recognizable before the user reads its menu. */
+.sidebar-portal-id {
+  display:flex;align-items:center;gap:11px;margin:14px 3px 4px;padding:12px 10px;
+  border:1px solid color-mix(in srgb,var(--role-accent,#8ab9df) 28%,transparent);
+  border-radius:15px;background:color-mix(in srgb,var(--role-accent,#286ca7) 13%,transparent);
+}
+.sidebar-portal-mark {
+  display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:11px;
+  background:color-mix(in srgb,var(--role-accent,#8ab9df) 24%,transparent);
+  color:#fff;font-size:17px;font-weight:800;
+}
+.sidebar-portal-copy { display:flex;flex-direction:column;min-width:0;gap:1px; }
+.sidebar-portal-copy strong { color:#f4f8fc;font-size:10px;font-weight:800; }
+.sidebar-portal-copy small { color:var(--shell-sidebar-muted);font-size:8px;line-height:1.6; }
+html[data-sidebar-collapsed="true"] .sidebar-portal-id { justify-content:center;padding:7px 3px; }
+html[data-sidebar-collapsed="true"] .sidebar-portal-copy { display:none; }
+.role-company-rep .sidebar-portal-mark { border-radius:50%; }
+.role-insured .sidebar-portal-id { border-radius:22px;padding:14px 11px; }
+.role-department-head .sidebar-portal-id { border-radius:10px;border-right:3px solid var(--role-accent); }
+.role-system-admin .sidebar-portal-id { background:linear-gradient(120deg,rgba(255,255,255,.09),transparent); }
