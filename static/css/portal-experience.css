@@ -196,8 +196,8 @@ html[data-sidebar-collapsed="true"] .sidebar-footer{justify-content:center}
 .insurer-workspace{border-top:3px solid #c58a56}
 
 /* User-selected accent overrides the role's default identity without changing layout. */
-:root[data-accent="ocean"]{--role-accent:#2878bd;--role-accent-soft:#e7f2fc}
-:root[data-accent="teal"]{--role-accent:#168b82;--role-accent-soft:#e4f5f2}
-:root[data-accent="violet"]{--role-accent:#7658b8;--role-accent-soft:#f0ecfb}
-:root[data-accent="amber"]{--role-accent:#ad792c;--role-accent-soft:#f8f0df}
-:root[data-accent="rose"]{--role-accent:#b94f76;--role-accent-soft:#faedf2}
+:root[data-accent="ocean"] body{--role-accent:#2878bd;--role-accent-soft:#e7f2fc}
+:root[data-accent="teal"] body{--role-accent:#168b82;--role-accent-soft:#e4f5f2}
+:root[data-accent="violet"] body{--role-accent:#7658b8;--role-accent-soft:#f0ecfb}
+:root[data-accent="amber"] body{--role-accent:#ad792c;--role-accent-soft:#f8f0df}
+:root[data-accent="rose"] body{--role-accent:#b94f76;--role-accent-soft:#faedf2}
