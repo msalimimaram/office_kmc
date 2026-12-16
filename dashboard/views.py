@@ -87,6 +87,15 @@ def home(request):
         and not has_role(user, RoleAssignment.Role.INSURER_REP)
         and not is_unit_manager(user)
     )
+    is_specialist_dashboard = (
+        has_role(user, RoleAssignment.Role.INSURANCE_SPECIALIST)
+        and not is_management
+    )
+    is_insurer_rep_dashboard = (
+        has_role(user, RoleAssignment.Role.INSURER_REP)
+        and not is_management
+        and not has_role(user, RoleAssignment.Role.INSURANCE_SPECIALIST)
+    )
     delegated_cases = WorkflowCase.objects.filter(
         current_assignee=user,
         delegation__status="active",
@@ -241,6 +250,8 @@ def home(request):
         ),
         "is_employee_dashboard": is_insured_dashboard,
         "is_company_rep_dashboard": is_company_rep_dashboard,
+        "is_specialist_dashboard": is_specialist_dashboard,
+        "is_insurer_rep_dashboard": is_insurer_rep_dashboard,
         "is_management": is_management,
         "management_kpis": management_kpis(user) if is_management else {},
         "insured_metrics": insured_dashboard_metrics(user) if is_insured_dashboard else {},
