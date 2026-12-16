@@ -1,14 +1,14 @@
 <span class="sidebar-section-label">میز کار نمایندگی</span>
-<a class="sidebar-link" href="{% url 'dashboard' %}"><span class="sidebar-icon">⌂</span><span>داشبورد شرکت</span></a>
-{% if access.notifications %}<a class="sidebar-link" href="{% url 'notification_list' %}"><span class="sidebar-icon">♧</span><span>اعلان‌ها</span>{% if unread_notification_count %}<span class="sidebar-count">{{ unread_notification_count }}</span>{% endif %}</a>{% endif %}
+<a class="sidebar-link" href="{% url 'dashboard' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-dashboard"></use></svg></span><span>داشبورد شرکت</span></a>
+{% if access.notifications %}<a class="sidebar-link" href="{% url 'notification_list' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-bell"></use></svg></span><span>اعلان‌ها</span>{% if unread_notification_count %}<span class="sidebar-count">{{ unread_notification_count }}</span>{% endif %}</a>{% endif %}
 <span class="sidebar-section-label">خدمات شرکت</span>
-{% if access.people %}<a class="sidebar-link" href="{% url 'people_list' %}"><span class="sidebar-icon">♙</span><span>فهرست بیمه‌شدگان شرکت</span></a>{% endif %}
-{% if access.requests %}<a class="sidebar-link" href="{% url 'request_list' %}"><span class="sidebar-icon">▤</span><span>درخواست‌های شرکت</span></a>{% endif %}
-{% if access.workflow %}<a class="sidebar-link" href="{% url 'workflow_case_list' %}"><span class="sidebar-icon">↗</span><span>پیگیری گردش‌کار</span></a>{% endif %}
-{% if access.claims %}<a class="sidebar-link" href="{% url 'claim_list' %}"><span class="sidebar-icon">◈</span><span>پیگیری خسارت‌ها</span></a>{% endif %}
-{% if access.contracts %}<a class="sidebar-link" href="{% url 'contract_list' %}"><span class="sidebar-icon">▣</span><span>قراردادها و پوشش‌ها</span></a>{% endif %}
-{% if access.assets %}<a class="sidebar-link" href="{% url 'asset_list' %}"><span class="sidebar-icon">◇</span><span>دارایی‌های بیمه‌شده</span></a>{% endif %}
-{% if access.correspondence %}<a class="sidebar-link" href="{% url 'correspondence_list' %}"><span class="sidebar-icon">✉</span><span>مکاتبات</span></a>{% endif %}
+{% if access.people %}<a class="sidebar-link" href="{% url 'people_list' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-users"></use></svg></span><span>فهرست بیمه‌شدگان شرکت</span></a>{% endif %}
+{% if access.requests %}<a class="sidebar-link" href="{% url 'request_list' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-document"></use></svg></span><span>درخواست‌های شرکت</span></a>{% endif %}
+{% if access.workflow %}<a class="sidebar-link" href="{% url 'workflow_case_list' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-workflow"></use></svg></span><span>پیگیری گردش‌کار</span></a>{% endif %}
+{% if access.claims %}<a class="sidebar-link" href="{% url 'claim_list' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-shield"></use></svg></span><span>پیگیری خسارت‌ها</span></a>{% endif %}
+{% if access.contracts %}<a class="sidebar-link" href="{% url 'contract_list' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-file"></use></svg></span><span>قراردادها و پوشش‌ها</span></a>{% endif %}
+{% if access.assets %}<a class="sidebar-link" href="{% url 'asset_list' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-box"></use></svg></span><span>دارایی‌های بیمه‌شده</span></a>{% endif %}
+{% if access.correspondence %}<a class="sidebar-link" href="{% url 'correspondence_list' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-mail"></use></svg></span><span>مکاتبات</span></a>{% endif %}
 <span class="sidebar-section-label">راهنما و اطلاع‌رسانی</span>
-{% if access.documents %}<a class="sidebar-link" href="{% url 'document_list' %}"><span class="sidebar-icon">▧</span><span>اسناد و فرم‌ها</span></a>{% endif %}
-<a class="sidebar-link" href="{% url 'announcement_list' %}"><span class="sidebar-icon">▤</span><span>اطلاعیه‌ها</span></a>
+{% if access.documents %}<a class="sidebar-link" href="{% url 'document_list' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-book"></use></svg></span><span>اسناد و فرم‌ها</span></a>{% endif %}
+<a class="sidebar-link" href="{% url 'announcement_list' %}"><span class="sidebar-icon"><svg aria-hidden="true"><use href="#icon-document"></use></svg></span><span>اطلاعیه‌ها</span></a>
