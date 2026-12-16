@@ -9,7 +9,8 @@
       <label for="{{ form.password.id_for_label }}">رمز عبور</label>{{ form.password }}
       <button class="btn primary full" type="submit">ورود امن <span>←</span></button>
     </form>
-    <p class="small muted">اگر برای ورود یا بازیابی حساب مشکل دارید، با مدیر مجاز سامانه تماس بگیرید.</p>
+    <p class="recovery-link"><a href="{% url 'account_recovery' %}">رمز عبور را فراموش کرده‌اید؟ بازیابی حساب و ثبت مجدد شماره همراه</a></p>
+    <p class="small muted">در صورت در دسترس نبودن شماره همراه قبلی، برای احراز هویت با مدیر مجاز سامانه تماس بگیرید.</p>
   </div>
 </section>
 {% endblock %}
