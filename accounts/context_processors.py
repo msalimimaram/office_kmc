@@ -85,7 +85,7 @@ def access_flags(request):
     elif has_insurer_role:
         base_layout = "layouts/insurer_rep.html"
     elif unit_manager:
-        base_layout = "layouts/office.html"
+        base_layout = "layouts/unit_manager.html"
     elif is_company_rep:
         base_layout = "layouts/company_rep.html"
     elif is_insured:
