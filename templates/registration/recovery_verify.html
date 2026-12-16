@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}تأیید شماره قبلی | اداره بیمه{% endblock %}
+{% block content %}
+<section class="login-wrap recovery-wrap">
+  <div class="login-art"><div class="login-emblem">01</div><p class="eyebrow">مرحله دوم</p><h1>تأیید شماره ثبت‌شده</h1><p>کد یک‌بارمصرف ارسال‌شده به شماره همراه قبلی را وارد کنید.</p><div class="art-lines"></div></div>
+  <div class="login-card"><p class="eyebrow">تأیید مالکیت حساب</p><h2>کد پیامکی</h2><form method="post">{% csrf_token %}<label for="code">کد تأیید شش‌رقمی</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required><button class="btn primary full" type="submit">تأیید شماره قبلی</button></form><p class="small muted">کد تا ۱۰ دقیقه اعتبار دارد و تعداد تلاش‌ها محدود است.</p></div>
+</section>
+{% endblock %}
