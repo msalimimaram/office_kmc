@@ -88,11 +88,12 @@ def account_recovery(request):
         return _generic_start_response(request)
 
     code = f"{secrets.randbelow(900000) + 100000:06d}"
+    challenge_id = uuid.uuid4().hex
     challenge = {
-        "challenge_id": uuid.uuid4().hex,
+        "challenge_id": challenge_id,
         "user_id": user.pk,
         "phase": "verify_registered_mobile",
-        "code_digest": _otp_digest_placeholder(code),
+        "code_digest": _otp_digest(challenge_id, code),
         "expires_at": (timezone.now() + timedelta(seconds=CHALLENGE_TTL)).timestamp(),
         "attempts": 0,
         "pending_mobile": "",
@@ -105,11 +106,6 @@ def account_recovery(request):
     request.session["account_recovery_national_id"] = national_id
     messages.success(request, "در صورت وجود حساب معتبر، کد تأیید به شماره ثبت‌شده ارسال شده است.")
     return redirect("account_recovery_verify")
-
-
-def _otp_digest_placeholder(code):
-    # The challenge ID is generated immediately before this function is called.
-    return code
 
 
 def _load_challenge(request):
