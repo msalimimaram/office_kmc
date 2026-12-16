@@ -120,7 +120,7 @@ def account_recovery(request):
         return _generic_start_response(request, national_id)
     cache.set(_challenge_cache_key(national_id), challenge, CHALLENGE_TTL)
     request.session["account_recovery_national_id"] = national_id
-    messages.success(request, "در صورت وجود حساب معتبر، کد تأیید به شماره ثبت‌شده ارسال شده است.")
+    messages.success(request, "اگر حساب فعال و شماره همراه ثبت‌شده‌ای با این کد ملی وجود داشته باشد، کد تأیید ارسال می‌شود.")
     return redirect("account_recovery_verify")
 
 
