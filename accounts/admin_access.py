@@ -91,6 +91,11 @@ def install_technical_superuser_admin_access():
                 if _technical_user(request):
                     if __name in {"has_module_permission", "has_view_permission"}:
                         return True
+                    if __protected and model._meta.label_lower == "accounts.roleassignment" and __name == "has_add_permission":
+                        from accounts.models import RoleAssignment
+                        return not RoleAssignment.objects.filter(
+                            role=RoleAssignment.Role.SYSTEM_ADMIN
+                        ).exists()
                     return not __protected
                 return __original(request, *args, **kwargs)
 
