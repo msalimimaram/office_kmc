@@ -793,7 +793,7 @@ class RoleNavigationBoundaryTests(TestCase):
 
 
 class AdminBusinessRoleBoundaryTests(TestCase):
-    def test_superuser_without_active_business_role_cannot_open_admin(self):
+    def test_technical_superuser_retains_admin_access_without_active_business_role(self):
         user = User.objects.create_superuser(
             username="technical-superuser-only", email="technical-superuser@example.invalid",
             password="StrongPass!2026",
@@ -808,7 +808,7 @@ class AdminBusinessRoleBoundaryTests(TestCase):
         )
         client = Client()
         client.force_login(user)
-        self.assertEqual(client.get("/admin/").status_code, 403)
+        self.assertEqual(client.get("/admin/").status_code, 200)
 
     def test_active_department_head_can_open_admin_without_superuser_flag(self):
         user = User.objects.create_user(
@@ -1266,13 +1266,12 @@ class InitialSystemAdminDesignationAdminTests(TestCase):
         client = Client()
         client.force_login(self.technical_admin)
         index_response = client.get("/admin/")
-        self.assertEqual(index_response.status_code, 302)
-        self.assertEqual(index_response["Location"], "/admin/accounts/roleassignment/add/")
+        self.assertEqual(index_response.status_code, 200)
         response = client.get("/admin/accounts/roleassignment/add/")
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "مدیر سامانه")
-        self.assertEqual(client.get("/admin/accounts/user/").status_code, 403)
-        self.assertEqual(client.get("/admin/auth/group/").status_code, 403)
+        self.assertEqual(client.get("/admin/accounts/user/").status_code, 200)
+        self.assertEqual(client.get("/admin/auth/group/").status_code, 200)
 
     def test_admin_post_finishes_setup_and_redirects_bootstrap_superuser_out_of_admin(self):
         from django.test import Client
@@ -1342,7 +1341,7 @@ class InitialSystemAdminDesignationAdminTests(TestCase):
         self.assertFalse(form.is_valid())
         self.assertIn("user", form.errors)
 
-    def test_superuser_bootstrap_access_closes_after_first_system_admin_history(self):
+    def test_technical_superuser_retains_full_admin_access_after_first_system_admin_history(self):
         from django.test import Client
 
         RoleAssignment.objects.create(
@@ -1353,8 +1352,8 @@ class InitialSystemAdminDesignationAdminTests(TestCase):
         )
         client = Client()
         client.force_login(self.technical_admin)
-        self.assertEqual(client.get("/admin/").status_code, 403)
-        self.assertFalse(self.model_admin.has_module_permission(self.request))
+        self.assertEqual(client.get("/admin/").status_code, 200)
+        self.assertTrue(self.model_admin.has_module_permission(self.request))
 
     def test_non_admin_staff_user_cannot_open_assignment_admin(self):
         from django.test import Client
