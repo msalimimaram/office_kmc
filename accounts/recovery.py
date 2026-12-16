@@ -56,11 +56,28 @@ def _normalize_national_id(value):
     return normalize_national_id(value)
 
 
-def _generic_start_response(request, error=False):
+def _generic_start_response(request, national_id=""):
     messages.success(
         request,
         "اگر حساب فعال و شماره همراه ثبت‌شده‌ای با این کد ملی وجود داشته باشد، کد تأیید ارسال می‌شود.",
     )
+    if len(national_id) == 10:
+        key = _challenge_cache_key(national_id)
+        challenge = cache.get(key)
+        if challenge is None:
+            challenge_id = uuid.uuid4().hex
+            challenge = {
+                "challenge_id": challenge_id,
+                "user_id": None,
+                "phase": "verify_registered_mobile",
+                "code_digest": _otp_digest(challenge_id, secrets.token_hex(24)),
+                "expires_at": (timezone.now() + timedelta(seconds=CHALLENGE_TTL)).timestamp(),
+                "attempts": 0,
+                "pending_mobile": "",
+            }
+            cache.set(key, challenge, CHALLENGE_TTL)
+        request.session["account_recovery_national_id"] = national_id
+        return redirect("account_recovery_verify")
     return redirect("account_recovery")
 
 
@@ -74,7 +91,7 @@ def account_recovery(request):
     identity_key = _identity_key(national_id)
     ip = request.META.get("REMOTE_ADDR", "unknown")
     if not cache.add(f"account-recovery:rate:id:{identity_key}", 1, 60):
-        return _generic_start_response(request, error=True)
+        return _generic_start_response(request, national_id)
     ip_key = hashlib.sha256(ip.encode("utf-8")).hexdigest()
     if not cache.add(f"account-recovery:rate:ip:{ip_key}", 1, 15):
         return _generic_start_response(request, error=True)
@@ -84,7 +101,7 @@ def account_recovery(request):
     ).exclude(mobile="").first()
     if user is None:
         # Keep the response identical to avoid disclosing whether an account exists.
-        return _generic_start_response(request)
+        return _generic_start_response(request, national_id)
 
     code = f"{secrets.randbelow(900000) + 100000:06d}"
     challenge_id = uuid.uuid4().hex
