@@ -16,7 +16,7 @@ class RolePortalTemplateSelectionTests(TestCase):
             (RoleAssignment.Role.DEPARTMENT_HEAD, "layouts/department_head.html"),
             (RoleAssignment.Role.SUBSIDIARY_REP, "layouts/company_rep.html"),
             (RoleAssignment.Role.INSURED_PERSON, "layouts/insured.html"),
-            (RoleAssignment.Role.INSURANCE_SPECIALIST, "layouts/office.html"),
+            (RoleAssignment.Role.INSURANCE_SPECIALIST, "layouts/specialist.html"),
         ]
         for index, (role, expected_layout) in enumerate(scenarios):
             user = User.objects.create_user(
@@ -64,8 +64,10 @@ class RolePortalTemplateSelectionTests(TestCase):
         client.force_login(user)
         response = client.get(reverse("dashboard"))
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.context["base_layout"], "layouts/office.html")
+        self.assertEqual(response.context["base_layout"], "layouts/specialist.html")
         self.assertFalse(response.context["is_employee_dashboard"])
+        self.assertTrue(response.context["is_specialist_dashboard"])
+        self.assertContains(response, "میز تخصصی کارشناس")
 
     def test_specialist_access_to_people_is_scoped_not_global(self):
         company = Company.objects.create(code="PORTAL-SCOPE", name="شرکت دامنه آزمون")
