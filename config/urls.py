@@ -6,6 +6,11 @@ from dashboard import views as dashboard_views
 from accounts.forms import ThrottledAuthenticationForm
 from accounts.views import RequiredPasswordChangeView
 from accounts import views as account_views
+from accounts import recovery as recovery_views
+from accounts.admin_access import install_technical_superuser_admin_access
+
+# Admin autodiscovery has completed before URL configuration is loaded.
+install_technical_superuser_admin_access()
 
 urlpatterns = [
     path("admin/", admin.site.urls),
@@ -13,6 +18,10 @@ urlpatterns = [
         template_name="registration/login.html",
         authentication_form=ThrottledAuthenticationForm,
     ), name="login"),
+    path("accounts/recovery/", recovery_views.account_recovery, name="account_recovery"),
+    path("accounts/recovery/verify/", recovery_views.account_recovery_verify, name="account_recovery_verify"),
+    path("accounts/recovery/mobile/", recovery_views.account_recovery_mobile, name="account_recovery_mobile"),
+    path("accounts/recovery/complete/", recovery_views.account_recovery_complete, name="account_recovery_complete"),
     path("accounts/logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("accounts/password-change/", RequiredPasswordChangeView.as_view(
         template_name="registration/password_change.html", success_url="/"
