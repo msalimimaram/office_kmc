@@ -44,6 +44,29 @@ class RolePortalTemplateSelectionTests(TestCase):
                 self.assertContains(response, "خلاصه وضعیت بیمه‌ای")
 
 
+    def test_insurer_representative_receives_a_dedicated_portal(self):
+        from insurance.models import Insurer
+
+        insurer = Insurer.objects.create(name="بیمه‌گر آزمون پرتال")
+        user = User.objects.create_user(
+            username="portal-insurer-rep",
+            password="StrongPass!2026",
+            must_change_password=False,
+        )
+        RoleAssignment.objects.create(
+            user=user,
+            role=RoleAssignment.Role.INSURER_REP,
+            insurer=insurer,
+            reason="آزمون انتخاب پرتال نماینده بیمه‌گر",
+        )
+        client = Client()
+        client.force_login(user)
+        response = client.get(reverse("dashboard"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["base_layout"], "layouts/insurer_rep.html")
+        self.assertTrue(response.context["is_insurer_rep_dashboard"])
+        self.assertContains(response, "میز همکاری نماینده بیمه‌گر")
+
     def test_specialist_with_insured_role_uses_staff_portal_not_insured_portal(self):
         company = Company.objects.create(code="PORTAL-MULTI", name="شرکت نقش چندگانه")
         user = User.objects.create_user(
