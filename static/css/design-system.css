@@ -363,3 +363,9 @@ html[data-sidebar-collapsed="true"] .sidebar-portal-copy { display:none; }
 .role-insured .sidebar-portal-id { border-radius:22px;padding:14px 11px; }
 .role-department-head .sidebar-portal-id { border-radius:10px;border-right:3px solid var(--role-accent); }
 .role-system-admin .sidebar-portal-id { background:linear-gradient(120deg,rgba(255,255,255,.09),transparent); }
+
+/* Consistent inline SVG iconography for navigation. */
+.icon-library { position:absolute;width:0;height:0;overflow:hidden; }
+.sidebar-icon { line-height:1; }
+.sidebar-icon svg { display:block;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round; }
+.sidebar-link[aria-current="page"] .sidebar-icon { background:color-mix(in srgb,var(--role-accent,#8ab9df) 22%,transparent);color:#fff; }
