@@ -66,6 +66,15 @@ class AccountRecoveryFlowTests(TestCase):
         self.assertFalse(self.user.must_change_password)
 
     @patch("accounts.recovery.send_sms")
+    def test_unknown_national_id_uses_same_verification_response_without_sending_sms(self, send_sms_mock):
+        response = self.client.post(
+            reverse("account_recovery"),
+            {"national_id": "9999999999"},
+        )
+        self.assertRedirects(response, reverse("account_recovery_verify"))
+        self.assertEqual(send_sms_mock.call_count, 0)
+
+    @patch("accounts.recovery.send_sms")
     def test_invalid_old_mobile_code_cannot_start_mobile_change(self, send_sms_mock):
         self.client.post(reverse("account_recovery"), {"national_id": self.user.national_id})
         response = self.client.post(reverse("account_recovery_verify"), {"code": "000000"})
@@ -127,6 +136,8 @@ class TechnicalSuperuserAdminAccessTests(TestCase):
         model_admin = admin.site._registry[User]
         request = type("Request", (), {"user": self.technical_admin})()
         self.assertTrue(model_admin.has_add_permission(request))
+        self.assertFalse(model_admin.has_delete_permission(request))
+        self.assertEqual(self.client.get("/admin/accounts/user/add/").status_code, 200)
         self.assertIn("is_superuser", dict(model_admin.get_fieldsets(request)[2][1])["fields"])
 
     def test_audit_events_are_visible_but_not_editable(self):
