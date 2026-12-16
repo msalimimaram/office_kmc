@@ -158,6 +158,9 @@ def account_recovery_mobile(request):
     user = User.objects.filter(pk=challenge["user_id"], is_active=True).first()
     if not user:
         return redirect("account_recovery")
+    if not cache.add(f"account-recovery:rate:new-mobile:{challenge['challenge_id']}", 1, 60):
+        messages.error(request, "برای ارسال مجدد کد باید کمی صبر کنید.")
+        return redirect("account_recovery_mobile")
     if User.objects.filter(mobile=mobile, is_active=True).exclude(pk=user.pk).exists():
         messages.error(request, "این شماره همراه قبلاً برای حساب دیگری ثبت شده است.")
         return redirect("account_recovery_mobile")
