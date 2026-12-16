@@ -87,11 +87,11 @@ def install_technical_superuser_admin_access():
         ):
             original = getattr(model_admin, method_name)
 
-            def permission(self, request, *args, __original=original, __name=method_name, __protected=protected, **kwargs):
+            def permission(self, request, *args, __original=original, __name=method_name, __protected=protected, __model=model, **kwargs):
                 if _technical_user(request):
                     if __name in {"has_module_permission", "has_view_permission"}:
                         return True
-                    if __protected and model._meta.label_lower == "accounts.roleassignment" and __name == "has_add_permission":
+                    if __protected and __model._meta.label_lower == "accounts.roleassignment" and __name == "has_add_permission":
                         from accounts.models import RoleAssignment
                         return not RoleAssignment.objects.filter(
                             role=RoleAssignment.Role.SYSTEM_ADMIN
