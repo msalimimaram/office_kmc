@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}تکمیل بازیابی | اداره بیمه{% endblock %}
+{% block content %}
+<section class="login-wrap recovery-wrap">
+  <div class="login-art"><div class="login-emblem">03</div><p class="eyebrow">مرحله پایانی</p><h1>تکمیل بازیابی حساب</h1><p>پس از تأیید شماره جدید، رمز عبور تازه خود را انتخاب کنید.</p><div class="art-lines"></div></div>
+  <div class="login-card"><p class="eyebrow">تأیید شماره و رمز جدید</p><h2>فعال‌سازی مجدد ورود</h2><form method="post">{% csrf_token %}<label for="code">کد پیامکی شماره جدید</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required><label for="new_password">رمز عبور جدید</label><input id="new_password" name="new_password" type="password" autocomplete="new-password" required><label for="confirm_password">تکرار رمز عبور</label><input id="confirm_password" name="confirm_password" type="password" autocomplete="new-password" required><button class="btn primary full" type="submit">تأیید و ذخیره رمز جدید</button></form><p class="small muted">رمز باید حداقل ۱۲ نویسه داشته باشد و با اطلاعات شخصی شما مشابه نباشد.</p></div>
+</section>
+{% endblock %}
