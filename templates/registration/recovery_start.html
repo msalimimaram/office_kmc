@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}بازیابی حساب | اداره بیمه{% endblock %}
+{% block content %}
+<section class="login-wrap recovery-wrap">
+  <div class="login-art"><div class="login-emblem">↻</div><p class="eyebrow">بازیابی امن حساب</p><h1>بازگشت به حساب کاربری</h1><p>ابتدا هویت شما از طریق شماره همراه ثبت‌شده تأیید می‌شود؛ سپس امکان ثبت شماره جدید و رمز عبور فراهم خواهد شد.</p><div class="art-lines"></div></div>
+  <div class="login-card"><p class="eyebrow">مرحله اول</p><h2>تأیید هویت</h2><p class="muted">کد ملی حساب خود را وارد کنید. در صورت وجود حساب فعال و شماره همراه ثبت‌شده، کد تأیید پیامکی ارسال می‌شود.</p>
+    <form method="post">{% csrf_token %}<label for="national_id">کد ملی</label><input id="national_id" name="national_id" inputmode="numeric" autocomplete="off" maxlength="10" required placeholder="کد ملی ۱۰ رقمی"><button class="btn primary full" type="submit">ارسال کد تأیید</button></form>
+    <p class="recovery-link"><a href="{% url 'login' %}">بازگشت به ورود</a></p>
+  </div>
+</section>
+{% endblock %}
