@@ -10,7 +10,10 @@ from django.apps import apps
 from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import UserCreationForm
-from django import forms
+from django.contrib.admin.models import LogEntry
+from django.contrib.auth.models import Permission
+from django.contrib.contenttypes.models import ContentType
+from django.contrib.sessions.models import Session
 
 
 PROJECT_APP_LABELS = {
@@ -34,6 +37,10 @@ READ_ONLY_MODEL_NAMES = {
     ("requests_portal", "servicerequest"),
     ("organizations", "personchangerequest"),
     ("organizations", "personrelationship"),
+    ("admin", "logentry"),
+    ("auth", "permission"),
+    ("contenttypes", "contenttype"),
+    ("sessions", "session"),
 }
 
 
@@ -53,6 +60,9 @@ def _technical_user(request):
 
 
 def _register_unlisted_project_models():
+    for model in (LogEntry, Permission, ContentType, Session):
+        if model not in admin.site._registry:
+            admin.site.register(model, admin.ModelAdmin)
     for app_config in apps.get_app_configs():
         if app_config.label not in PROJECT_APP_LABELS:
             continue
@@ -91,6 +101,8 @@ def install_technical_superuser_admin_access():
                 if _technical_user(request):
                     if __name in {"has_module_permission", "has_view_permission"}:
                         return True
+                    if __name == "has_delete_permission":
+                        return False
                     if __protected and __model._meta.label_lower == "accounts.roleassignment" and __name == "has_add_permission":
                         from accounts.models import RoleAssignment
                         return not RoleAssignment.objects.filter(
