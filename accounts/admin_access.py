@@ -120,6 +120,12 @@ def install_technical_superuser_admin_access():
 
         if model._meta.label_lower == "accounts.user":
             original_fieldsets = model_admin.get_fieldsets
+            technical_add_fieldsets = (
+                (None, {"classes": ("wide",), "fields": (
+                    "username", "first_name", "last_name", "email", "mobile",
+                    "national_id", "password1", "password2",
+                )}),
+            )
             technical_fieldsets = (
                 (None, {"fields": ("username", "password")}),
                 ("اطلاعات شخصی", {"fields": ("first_name", "last_name", "email", "mobile", "national_id")}),
@@ -133,7 +139,7 @@ def install_technical_superuser_admin_access():
 
             def user_fieldsets(self, request, obj=None, __original=original_fieldsets):
                 if _technical_user(request):
-                    return technical_fieldsets
+                    return technical_add_fieldsets if obj is None else technical_fieldsets
                 return __original(request, obj)
 
             model_admin.get_fieldsets = MethodType(user_fieldsets, model_admin)
