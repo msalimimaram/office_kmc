@@ -9,6 +9,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.password_validation import validate_password
 from django.core.cache import cache
+from django.db.models import Q
 from django.core.exceptions import ValidationError
 from django.shortcuts import redirect, render
 from django.utils import timezone
@@ -41,6 +42,7 @@ def _otp_digest(challenge_id, code):
 
 
 def _valid_code(challenge, submitted):
+    submitted = str(submitted or "").translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")).strip()
     if not submitted or challenge.get("expires_at", 0) < timezone.now().timestamp():
         return False
     expected = challenge.get("code_digest", "")
@@ -55,13 +57,10 @@ def _normalize_national_id(value):
 
 
 def _generic_start_response(request, error=False):
-    if error:
-        messages.error(request, "درخواست بازیابی فعلاً انجام نشد. کمی بعد دوباره تلاش کنید.")
-    else:
-        messages.success(
-            request,
-            "اگر حساب فعال و شماره همراه ثبت‌شده‌ای با این کد ملی وجود داشته باشد، کد تأیید ارسال می‌شود.",
-        )
+    messages.success(
+        request,
+        "اگر حساب فعال و شماره همراه ثبت‌شده‌ای با این کد ملی وجود داشته باشد، کد تأیید ارسال می‌شود.",
+    )
     return redirect("account_recovery")
 
 
@@ -81,7 +80,7 @@ def account_recovery(request):
         return _generic_start_response(request, error=True)
 
     user = User.objects.filter(is_active=True).filter(
-        national_id=national_id
+        Q(national_id=national_id) | Q(username=national_id)
     ).exclude(mobile="").first()
     if user is None:
         # Keep the response identical to avoid disclosing whether an account exists.
