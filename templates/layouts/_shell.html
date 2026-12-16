@@ -38,6 +38,10 @@
         </a>
         <button class="icon-button sidebar-collapse" type="button" data-sidebar-collapse aria-label="جمع کردن منو" title="جمع کردن منو">⇥</button>
       </div>
+      <div class="sidebar-portal-id">
+        <span class="sidebar-portal-mark">{% block portal_symbol %}▥{% endblock %}</span>
+        <span class="sidebar-portal-copy"><strong>{% block portal_name %}پرتال عملیات{% endblock %}</strong><small>{% block portal_description %}محیط تخصصی اداره بیمه{% endblock %}</small></span>
+      </div>
       <div class="sidebar-user">
         <span class="avatar-mark" aria-hidden="true">{{ request.user.get_full_name|default:request.user.username|slice:":1" }}</span>
         <span class="sidebar-user-copy"><strong>{{ request.user.get_full_name|default:request.user.username }}</strong><small>{% if access.system_admin %}مدیر سامانه{% elif access.global %}رئیس اداره بیمه{% elif access.primary_position %}{{ access.primary_position }}{% elif access.company_rep %}نماینده شرکت{% elif access.insurer_rep %}نماینده بیمه‌گر{% elif access.insured %}بیمه‌شده{% else %}کاربر سامانه{% endif %}</small></span>
