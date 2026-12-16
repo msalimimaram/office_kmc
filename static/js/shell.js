@@ -86,6 +86,65 @@
     });
   }
   if (sidebar) {
+    var nav = sidebar.querySelector(".sidebar-nav");
+    if (nav) {
+      /* Turn long flat navigation into focused, collapsible work areas. */
+      var labels = Array.prototype.slice.call(nav.querySelectorAll(":scope > .sidebar-section-label"));
+      labels.forEach(function (label, index) {
+        var group = document.createElement("details");
+        group.className = "nav-group";
+        var summary = document.createElement("summary");
+        var heading = document.createElement("span");
+        heading.textContent = label.textContent.trim();
+        summary.appendChild(heading);
+        var links = document.createElement("div");
+        links.className = "nav-group-links";
+        nav.insertBefore(group, label);
+        group.appendChild(summary);
+        group.appendChild(links);
+        var node = label.nextSibling;
+        while (node && !(node.nodeType === 1 && node.classList.contains("sidebar-section-label"))) {
+          var next = node.nextSibling;
+          if (node.nodeType === 1 && node.matches("a.sidebar-link")) links.appendChild(node);
+          else if (node.nodeType === 3 && !node.textContent.trim()) node.remove();
+          else if (node.nodeType === 1) links.appendChild(node);
+          node = next;
+        }
+        label.remove();
+        if (index === 0) group.open = true;
+        group.addEventListener("toggle", function () {
+          if (group.open && root.dataset.sidebarCollapsed !== "true") {
+            nav.querySelectorAll(".nav-group[open]").forEach(function (other) {
+              if (other !== group) other.open = false;
+            });
+          }
+        });
+      });
+      var activeLink = nav.querySelector(".sidebar-link[aria-current='page']");
+      if (activeLink) {
+        var activeGroup = activeLink.closest(".nav-group");
+        if (activeGroup) activeGroup.open = true;
+      }
+    }
+    var menuSearch = sidebar.querySelector("[data-sidebar-search]");
+    if (menuSearch && nav) {
+      menuSearch.addEventListener("input", function () {
+        var term = menuSearch.value.trim().toLocaleLowerCase();
+        nav.querySelectorAll(".nav-group").forEach(function (group) {
+          var links = Array.prototype.slice.call(group.querySelectorAll(".sidebar-link"));
+          var visible = 0;
+          links.forEach(function (link) {
+            var match = !term || link.textContent.toLocaleLowerCase().indexOf(term) !== -1;
+            link.hidden = !match;
+            if (match) visible++;
+          });
+          group.hidden = visible === 0;
+          if (term && visible) group.open = true;
+        });
+      });
+    }
+  }
+  if (sidebar) {
     var currentPath = window.location.pathname.replace(/\/$/, "");
     sidebar.querySelectorAll("a.sidebar-link").forEach(function (link) {
       var path;
