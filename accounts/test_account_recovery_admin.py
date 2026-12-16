@@ -138,7 +138,13 @@ class TechnicalSuperuserAdminAccessTests(TestCase):
         self.assertTrue(model_admin.has_add_permission(request))
         self.assertFalse(model_admin.has_delete_permission(request))
         self.assertEqual(self.client.get("/admin/accounts/user/add/").status_code, 200)
-        self.assertIn("is_superuser", dict(model_admin.get_fieldsets(request)[2][1])["fields"])
+        fieldsets = model_admin.get_fieldsets(request)
+        technical_fields = {
+            field
+            for _title, options in fieldsets
+            for field in options.get("fields", ())
+        }
+        self.assertIn("is_superuser", technical_fields)
 
     def test_audit_events_are_visible_but_not_editable(self):
         model_admin = admin.site._registry[AuditEvent]
