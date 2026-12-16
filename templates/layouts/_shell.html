@@ -12,8 +12,11 @@
         var saved = localStorage.getItem("office-kmc-theme");
         var preference = saved === "dark" || saved === "light" || saved === "system" ? saved : "system";
         var effective = preference === "system" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : (preference === "system" ? "light" : preference);
+        var accent = localStorage.getItem("office-kmc-accent");
+        if (["role", "ocean", "teal", "violet", "amber", "rose"].indexOf(accent) === -1) accent = "role";
         document.documentElement.dataset.themePreference = preference;
         document.documentElement.dataset.theme = effective;
+        document.documentElement.dataset.accent = accent;
       } catch (_) {}
     }());
   </script>
@@ -21,6 +24,7 @@
   <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
   <link rel="stylesheet" href="{% static 'css/shell.css' %}">
   {% block role_styles %}{% endblock %}
+  <link rel="stylesheet" href="{% static 'css/design-system.css' %}?v=20261216-1">
 </head>
 <body class="{% block body_class %}role-office{% endblock %}">
   {% if request.user.is_authenticated %}
@@ -81,7 +85,7 @@
       <header class="app-topbar">
         <div class="topbar-leading">
           <button class="icon-button mobile-menu-button" type="button" data-sidebar-toggle aria-controls="app-sidebar" aria-expanded="false" aria-label="باز کردن منو">☰</button>
-          <div class="topbar-heading"><span class="topbar-kicker">پرتال سازمانی</span><strong>{% block page_heading %}مدیریت عملیات بیمه{% endblock %}</strong></div>
+          <div class="topbar-heading"><span class="topbar-kicker">{% block portal_label %}فضای کاری سازمانی{% endblock %}</span><strong>{% block page_heading %}مدیریت عملیات بیمه{% endblock %}</strong></div>
         </div>
         <div class="topbar-actions">
           {% if company_context_options|length > 1 %}
@@ -98,7 +102,31 @@
             <button type="submit">اعمال</button>
           </form>
           {% endif %}
-          <button class="icon-button theme-toggle" type="button" data-theme-toggle aria-label="تغییر حالت نمایش" title="تغییر حالت روشن و تاریک"><span data-theme-icon aria-hidden="true">☾</span><span class="theme-toggle-label">حالت نمایش</span></button>
+          <details class="appearance-menu">
+            <summary class="icon-button appearance-trigger" aria-label="تنظیمات ظاهر" title="شخصی‌سازی ظاهر"><span data-theme-icon aria-hidden="true">◐</span><span class="theme-toggle-label">شخصی‌سازی</span></summary>
+            <div class="appearance-popover">
+              <div class="appearance-popover-heading"><strong>شخصی‌سازی محیط</strong><small>تنظیمات فقط در همین مرورگر ذخیره می‌شود.</small></div>
+              <div class="appearance-setting">
+                <span class="appearance-setting-label">حالت نمایش</span>
+                <div class="appearance-theme-options">
+                  <button type="button" data-theme-choice="light">روشن</button>
+                  <button type="button" data-theme-choice="dark">تیره</button>
+                  <button type="button" data-theme-choice="system">خودکار</button>
+                </div>
+              </div>
+              <div class="appearance-setting">
+                <span class="appearance-setting-label">رنگ محیط</span>
+                <div class="appearance-palette">
+                  <button type="button" data-accent-choice="role" title="رنگ اختصاصی هر پرتال"><i class="palette-dot swatch-role"></i><span>اختصاصی نقش</span></button>
+                  <button type="button" data-accent-choice="ocean" title="آبی اقیانوسی"><i class="palette-dot swatch-ocean"></i><span>اقیانوسی</span></button>
+                  <button type="button" data-accent-choice="teal" title="سبز فیروزه‌ای"><i class="palette-dot swatch-teal"></i><span>فیروزه‌ای</span></button>
+                  <button type="button" data-accent-choice="violet" title="بنفش"><i class="palette-dot swatch-violet"></i><span>بنفش</span></button>
+                  <button type="button" data-accent-choice="amber" title="کهربایی"><i class="palette-dot swatch-amber"></i><span>کهربایی</span></button>
+                  <button type="button" data-accent-choice="rose" title="رز"><i class="palette-dot swatch-rose"></i><span>رز</span></button>
+                </div>
+              </div>
+            </div>
+          </details>
           <a class="topbar-account" href="{% url 'password_change' %}" title="تغییر رمز عبور"><span class="account-avatar">{{ request.user.get_full_name|default:request.user.username|slice:":1" }}</span><span class="account-name">{{ request.user.get_full_name|default:request.user.username }}</span></a>
           <form method="post" action="{% url 'logout' %}" class="logout-form">{% csrf_token %}<button class="icon-button logout-button" type="submit" aria-label="خروج از سامانه" title="خروج">↪</button></form>
         </div>
@@ -115,6 +143,6 @@
     </div>
   </div>
   {% endif %}
-  <script src="{% static 'js/shell.js' %}" defer></script>
+  <script src="{% static 'js/shell.js' %}?v=20261216-1" defer></script>
 </body>
 </html>
