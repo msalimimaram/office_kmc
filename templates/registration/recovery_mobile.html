@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}ثبت شماره جدید | اداره بیمه{% endblock %}
+{% block content %}
+<section class="login-wrap recovery-wrap">
+  <div class="login-art"><div class="login-emblem">02</div><p class="eyebrow">مرحله سوم</p><h1>ثبت شماره همراه جدید</h1><p>شماره‌ای را وارد کنید که به آن دسترسی دارید. مالکیت شماره جدید نیز با پیامک بررسی می‌شود.</p><div class="art-lines"></div></div>
+  <div class="login-card"><p class="eyebrow">شماره همراه جدید</p><h2>ثبت و تأیید شماره</h2><form method="post">{% csrf_token %}<label for="mobile">شماره همراه جدید</label><input id="mobile" name="mobile" inputmode="tel" autocomplete="tel" maxlength="13" required placeholder="09xxxxxxxxx"><button class="btn primary full" type="submit">ارسال کد به شماره جدید</button></form></div>
+</section>
+{% endblock %}
